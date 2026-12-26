@@ -66,7 +66,7 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
     ['broadcast', '📢 البث'],
     ['send', '✉️ إرسال رسالة'],
   ];
-  const chOptions = (sel) => channels.map((c) => `<option value="${esc(c.id)}" ${String(sel) === String(c.id) ? 'selected' : ''}>#${esc(c.name)} — ${esc(c.id)}</option>`).join('');
+  const chOptions = (sel) => channels.map((c) => `<option value="${esc(c.id)}" title="ID: ${esc(c.id)}" ${String(sel) === String(c.id) ? 'selected' : ''}>#${esc(c.name)}</option>`).join('');
   const dividerSrc = design.dividerUrl || '/assets/divider.png';
 
   const msgPage = (key, title, on, desc, placeholder) => `
@@ -189,8 +189,8 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
       <div class="card">
         <h2 style="margin-top:0">إعطاء / إزالة رتبة</h2>
         <div class="row">
-          <select id="roleSel" style="min-width:260px">${roles.map((r) => `<option value="${esc(r.id)}">${esc(r.name)} — ${esc(r.id)}</option>`).join('')}</select>
-          <select id="memSel" style="min-width:220px">${members.map((m) => `<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.id)}</option>`).join('')}</select>
+          <select id="roleSel" style="min-width:260px">${roles.map((r) => `<option value="${esc(r.id)}" title="ID: ${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select>
+          <select id="memSel" style="min-width:220px">${members.map((m) => `<option value="${esc(m.id)}" title="ID: ${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select>
           <button class="btn go" id="roleGive">إعطاء</button>
           <button class="btn" id="roleTake">إزالة</button>
           <span class="sub" style="margin:0" id="roleOut"></span>
