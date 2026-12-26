@@ -51,7 +51,7 @@ tr:last-child td{border-bottom:0}
 @media(max-width:860px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;border-inline-end:0;border-bottom:2.5px solid var(--ink)}main{padding:18px 14px 48px}}
 `;
 
-function page({ session, guild, design, commands, welcome = null, goodbye = null, channels = [], roles = [], active = 'overview' }) {
+function page({ session, guild, design, commands, welcome = null, goodbye = null, channels = [], roles = [], members = [], active = 'overview' }) {
   const user = session.data.user || {};
   const wOn = !!(welcome && welcome.enabled !== false);
   const gOn = !!(goodbye && goodbye.enabled !== false);
@@ -61,6 +61,7 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
     ['welcome', '👋 الترحيب'],
     ['goodbye', '🚪 الوداع'],
     ['identity', '🪪 الهوية والمظهر'],
+    ['roles', '🎭 الرتب'],
     ['design', '🎨 كارت البروفايل'],
     ['broadcast', '📢 البث'],
     ['send', '✉️ إرسال رسالة'],
@@ -181,6 +182,30 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
           <button class="btn go" id="saveBanner">حفظ البانر</button></div>
         <p class="sub" style="margin:12px 0 6px">معاينة:</p>
         <img id="bannerPrev" class="banner-prev" src="${esc(design.bannerUrl || '')}" alt="">
+      </div>
+    </section>
+
+    <section id="tab-roles" class="hide">
+      <div class="card">
+        <h2 style="margin-top:0">إعطاء / إزالة رتبة</h2>
+        <div class="row">
+          <select id="roleSel" style="min-width:260px">${roles.map((r) => `<option value="${esc(r.id)}">${esc(r.name)} — ${esc(r.id)}</option>`).join('')}</select>
+          <select id="memSel" style="min-width:220px">${members.map((m) => `<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.id)}</option>`).join('')}</select>
+          <button class="btn go" id="roleGive">إعطاء</button>
+          <button class="btn" id="roleTake">إزالة</button>
+          <span class="sub" style="margin:0" id="roleOut"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">إنشاء رتبة</h2>
+        <div class="row"><input id="newRoleName" placeholder="اسم الرتبة" style="min-width:220px">
+          <label>اللون <input type="color" id="newRoleColor" value="#0e6b5c"></label>
+          <button class="btn go" id="roleCreate">إنشاء</button>
+          <span class="sub" style="margin:0" id="roleCreateOut"></span></div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table><thead><tr><th>الرتبة</th><th style="width:200px">ID</th><th style="width:120px">أعضاء</th><th style="width:90px">لون</th></tr></thead>
+        <tbody>${roles.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td><span class="idchip">${esc(r.id)}</span></td><td>${r.members ?? ''}</td><td><span style="display:inline-block;width:22px;height:22px;border-radius:6px;border:2px solid var(--ink);background:${esc(r.color || '#99aab5')}"></span></td></tr>`).join('')}</tbody></table>
       </div>
     </section>
 
@@ -366,6 +391,23 @@ cardBgFile.addEventListener('change', () => { const f = cardBgFile.files[0]; if 
 const bg = document.getElementById('cardBg'), tx = document.getElementById('cardText'), bar = document.getElementById('cardBar'), pv = document.getElementById('cardPrev');
 function paint(){ pv.style.backgroundColor = bg.value; pv.style.color = tx.value; pv.querySelectorAll('.fill').forEach(f => f.style.background = bar.value); }
 [bg, tx, bar].forEach(i => i.addEventListener('input', paint)); paint();
+// الرتب
+const roleSel = document.getElementById('roleSel'), memSel = document.getElementById('memSel');
+async function roleAction(action) {
+  const out = document.getElementById('roleOut');
+  out.textContent = 'جاري التنفيذ…';
+  const r = await fetch('/api/guilds/' + GID + '/roles2/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ roleId: roleSel.value, userId: memSel.value, action }) });
+  const d = await r.json();
+  out.textContent = d.ok ? ('تم ' + (action === 'remove' ? 'إزالة' : 'إعطاء') + ' ' + d.role + ' لـ ' + d.member + ' ✅') : ('فشل: ' + (d.error || ''));
+}
+document.getElementById('roleGive').addEventListener('click', () => roleAction('add'));
+document.getElementById('roleTake').addEventListener('click', () => roleAction('remove'));
+document.getElementById('roleCreate').addEventListener('click', async () => {
+  const out = document.getElementById('roleCreateOut');
+  const r = await fetch('/api/guilds/' + GID + '/roles2/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: document.getElementById('newRoleName').value, color: document.getElementById('newRoleColor').value }) });
+  const d = await r.json();
+  out.textContent = d.ok ? ('تم إنشاء ' + d.role.name + ' ✅') : ('فشل: ' + (d.error || ''));
+});
 // ترتيب الكارت
 const LY = ${JSON.stringify(design.cardLayout || {})};
 const lyIds = ['lyAvX', 'lyAvY', 'lyNameX', 'lyNameY', 'lyBar1', 'lyBar2', 'lyNameSize'];

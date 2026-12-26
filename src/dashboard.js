@@ -821,7 +821,8 @@ function createServer(client) {
         const G2 = db.guild(gid);
         const chList = [...g.channels.cache.values()].filter((c) => c.isTextBased() && !c.isVoiceBased()).map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
         const roleList = [...g.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name, color: r.hexColor }));
-        return send(res, 200, admin.page({ session: sid, guild: g, design: G2.design || {}, commands: builtinCommands(G2), welcome: G2.welcome || null, goodbye: G2.goodbye || null, channels: chList, roles: roleList }));
+        const memList = [...g.members.cache.values()].slice(0, 500).map((m) => ({ id: m.id, name: m.user.username }));
+        return send(res, 200, admin.page({ session: sid, guild: g, design: G2.design || {}, commands: builtinCommands(G2), welcome: G2.welcome || null, goodbye: G2.goodbye || null, channels: chList, roles: roleList, members: memList }));
       }
       if (req.method === 'GET' && url.pathname.startsWith('/uploads/')) {
         const f = path.join(UPLOAD_DIR, path.basename(url.pathname));
@@ -870,7 +871,7 @@ function createServer(client) {
           return res.end(png);
         } catch (e) { return json(res, 500, { error: e.message }); }
       }
-      const guildMatch = url.pathname.match(/^\/api\/guilds\/(\d{17,20})\/(settings|commands|keywords|giveaways|analytics|features|audit|simulate|clone|backups|identity|meta|builtin|aliases|roles|welcome|goodbye|lines|send|broadcast|sync)(?:\/([^/]+))?(?:\/([^/]+))?$/);
+      const guildMatch = url.pathname.match(/^\/api\/guilds\/(\d{17,20})\/(settings|commands|keywords|giveaways|analytics|features|audit|simulate|clone|backups|identity|meta|builtin|aliases|roles|roles2|welcome|goodbye|lines|send|broadcast|sync)(?:\/([^/]+))?(?:\/([^/]+))?$/);
       if (guildMatch) {
         if (!requireAuth()) return;
         const [, guildId, kind, rawName, rawAction] = guildMatch;
@@ -1000,6 +1001,42 @@ function createServer(client) {
             return json(res, 200, { aliases: store });
           }
           return json(res, 404, { error: 'إجراء اختصارات غير معروف.' });
+        }
+        if (kind === 'roles2') {
+          const body = req.method === 'GET' ? {} : await readJson(req);
+          if (req.method === 'POST' && rawName === 'assign') {
+            const role = guild.roles.cache.get(String(body.roleId || '').replace(/[^0-9]/g, ''));
+            if (!role) return json(res, 404, { error: 'الرتبة غير موجودة' });
+            if (!role.editable) return json(res, 403, { error: 'البوت لا يستطيع تعديل هذه الرتبة (أعلى من رتبته)' });
+            const member = await guild.members.fetch(String(body.userId || '').replace(/[^0-9]/g, '')).catch(() => null);
+            if (!member) return json(res, 404, { error: 'العضو غير موجود في السيرفر' });
+            try {
+              if (body.action === 'remove') await member.roles.remove(role, 'من اللوحة');
+              else await member.roles.add(role, 'من اللوحة');
+              panel.audit(G, actor, `${body.action === 'remove' ? 'إزالة' : 'إعطاء'} رتبة ${role.name}`, [{ path: `member.${member.id}.roles`, from: null, to: role.id }]);
+              db.flush();
+              return json(res, 200, { ok: true, member: member.user.username, role: role.name });
+            } catch (e) { return json(res, 400, { error: e.message }); }
+          }
+          if (req.method === 'POST' && rawName === 'create') {
+            const name = String(body.name || '').trim().slice(0, 90);
+            if (!name) return json(res, 400, { error: 'اسم الرتبة مطلوب' });
+            const color = /^#[0-9a-f]{6}$/i.test(String(body.color || '')) ? String(body.color) : null;
+            try {
+              const role = await guild.roles.create({ name, color: color || undefined, reason: 'من اللوحة' });
+              panel.audit(G, actor, `إنشاء رتبة ${name}`, []);
+              db.flush();
+              return json(res, 200, { ok: true, role: { id: role.id, name: role.name } });
+            } catch (e) { return json(res, 400, { error: e.message }); }
+          }
+          if (req.method === 'DELETE' && rawName) {
+            const role = guild.roles.cache.get(String(rawName).replace(/[^0-9]/g, ''));
+            if (!role) return json(res, 404, { error: 'الرتبة غير موجودة' });
+            if (role.managed || role.id === guild.id) return json(res, 400, { error: 'لا يمكن حذف هذه الرتبة' });
+            try { await role.delete('من اللوحة'); panel.audit(G, actor, `حذف رتبة ${role.name}`, []); db.flush(); return json(res, 200, { ok: true }); }
+            catch (e) { return json(res, 400, { error: e.message }); }
+          }
+          return json(res, 405, { error: 'method' });
         }
         if (kind === 'roles') {
           if (req.method === 'GET') return json(res, 200, { rolePermissions: G.rolePermissions || [] });
