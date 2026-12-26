@@ -746,7 +746,7 @@ function createServer(client) {
       }
       if (req.method === 'OPTIONS') { res.writeHead(204, { ...corsHeaders(req), 'Access-Control-Max-Age': '600' }); return res.end(); }
 
-      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/servers' || url.pathname.startsWith('/g/') || url.pathname.startsWith('/assets/'))) { if (serveWeb(res, url.pathname)) return; if (url.pathname === '/') return send(res, 200, landing(req, readSession(req))); }
+      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/servers' || url.pathname.startsWith('/g/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest' || url.pathname === '/sw.js' || url.pathname === '/favicon.ico')) { if (serveWeb(res, url.pathname)) return; if (url.pathname === '/') return send(res, 200, landing(req, readSession(req))); }
       if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, bot: client.user?.tag || null, oauthConfigured: oauthConfigured(), database: process.env.DATABASE_URL ? 'neon-configured' : 'json-fallback', webBuilt: require('fs').existsSync(require('path').join(WEB_DIST, 'index.html')) });
       if (req.method === 'GET' && url.pathname === '/invite') {
         res.writeHead(302, { Location: inviteUrl(url.searchParams.get('guild_id') || undefined) });
