@@ -44,4 +44,30 @@ async function sendLine(channel, key, mode = 'image') {
   } catch (e) { logger.warn('lines', e.message); }
 }
 
-module.exports = { setLine, sendLine };
+
+// ===== الخط الفاصل =====
+const DEFAULT_DIVIDER = path.join(__dirname, '..', 'apps', 'web', 'dist', 'assets', 'divider.png');
+const DIVIDER_TOKEN = /\{خط\}|\{line\}|(?:^|\n)[ \t]*خط[ \t]*(?=\n|$)/;
+
+function hasDividerToken(t) { return typeof t === 'string' && DIVIDER_TOKEN.test(t); }
+function stripDivider(t) {
+  if (typeof t !== 'string') return t;
+  return t.replace(/\{خط\}|\{line\}/g, '')
+    .replace(/(^|\n)[ \t]*خط[ \t]*(?=\n|$)/g, '$1')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+function dividerBuffer(guildId) {
+  const L = (db.guild(guildId).lines || {}).divider;
+  if (L && L.data) { try { return Buffer.from(L.data, 'base64'); } catch { /* ignore */ } }
+  if (L && L.file) { const q = path.join(DIR, L.file); if (fs.existsSync(q)) return fs.readFileSync(q); }
+  if (fs.existsSync(DEFAULT_DIVIDER)) return fs.readFileSync(DEFAULT_DIVIDER);
+  return null;
+}
+async function sendDivider(channel, guildId) {
+  const buf = dividerBuffer(guildId || channel.guild?.id);
+  if (!buf) return null;
+  try { return await channel.send({ files: [new AttachmentBuilder(buf, { name: 'divider.png' })] }); }
+  catch (e) { logger.warn('divider', e.message); return null; }
+}
+
+module.exports = { setLine, sendLine, hasDividerToken, stripDivider, dividerBuffer, sendDivider, DEFAULT_DIVIDER };

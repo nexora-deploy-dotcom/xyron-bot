@@ -819,7 +819,7 @@ function createServer(client) {
         const g = client.guilds.cache.get(gid);
         if (!g) return send(res, 404, layout('غير موجود', '<div class="card"><h1>البوت غير موجود في هذا السيرفر — أضفه أولاً</h1></div>'));
         const G2 = db.guild(gid);
-        return send(res, 200, admin.page({ session: sid, guild: g, design: G2.design || {}, commands: builtinCommands(G2) }));
+        return send(res, 200, admin.page({ session: sid, guild: g, design: G2.design || {}, commands: builtinCommands(G2), welcome: G2.welcome || null, goodbye: G2.goodbye || null }));
       }
       if (req.method === 'GET' && url.pathname.startsWith('/uploads/')) {
         const f = path.join(UPLOAD_DIR, path.basename(url.pathname));
@@ -851,7 +851,7 @@ function createServer(client) {
         }));
         return json(res, 200, { guilds });
       }
-      const guildMatch = url.pathname.match(/^\/api\/guilds\/(\d{17,20})\/(settings|commands|keywords|giveaways|analytics|features|audit|simulate|clone|backups|identity|meta|builtin|aliases|roles|welcome|sync)(?:\/([^/]+))?(?:\/([^/]+))?$/);
+      const guildMatch = url.pathname.match(/^\/api\/guilds\/(\d{17,20})\/(settings|commands|keywords|giveaways|analytics|features|audit|simulate|clone|backups|identity|meta|builtin|aliases|roles|welcome|goodbye|lines|sync)(?:\/([^/]+))?(?:\/([^/]+))?$/);
       if (guildMatch) {
         if (!requireAuth()) return;
         const [, guildId, kind, rawName, rawAction] = guildMatch;
@@ -919,10 +919,14 @@ function createServer(client) {
           const raw = String(body.channel || '').trim().replace(/^#/, '');
           const ch = guild.channels.cache.get(raw) || guild.channels.cache.find((c) => c.name === raw);
           if (!ch || !ch.isTextBased()) return json(res, 400, { error: 'قناة غير موجودة أو لا تدعم الرسائل' });
-          const text = String(body.message || '').slice(0, 1900);
-          if (!text.trim()) return json(res, 400, { error: 'الرسالة فاضية' });
+          const linesMod = require('./lines');
+          const rawText = String(body.message || '').slice(0, 1900);
+          if (!rawText.trim()) return json(res, 400, { error: 'الرسالة فاضية' });
+          const withDivider = linesMod.hasDividerToken(rawText);
+          const text = withDivider ? linesMod.stripDivider(rawText) : rawText;
           await ch.send({ content: text });
-          return json(res, 200, { ok: true, channel: ch.id });
+          if (withDivider) await linesMod.sendDivider(ch, guildId);
+          return json(res, 200, { ok: true, channel: ch.id, divider: withDivider });
         }
         if (kind === 'aliases') {
           const store = (G.aliases ??= {});
@@ -964,14 +968,54 @@ function createServer(client) {
           }
           return json(res, 404, { error: 'إجراء رتب غير معروف.' });
         }
-        if (kind === 'welcome') {
-          if (req.method === 'GET') return json(res, 200, { welcome: G.welcome || null });
+        if (kind === 'welcome' || kind === 'goodbye') {
+          const key = kind;
+          if (req.method === 'GET') return json(res, 200, { [key]: G[key] || null });
           if (req.method === 'POST' && rawName === 'preview') {
             const body = await readJson(req);
-            const msg = String(body.message || G.welcome?.message || 'أهلاً بك {user} في {server}');
+            const def = key === 'welcome' ? 'أهلاً بك {user} في {server}' : 'وداعاً {user} 👋';
+            const msg = String(body.message || G[key]?.message || def);
             return json(res, 200, { rendered: msg.replace(/\{user\}/g, '@' + actor.username).replace(/\{server\}/g, guild.name).replace(/\{count\}/g, String(guild.memberCount)) });
           }
-          return json(res, 404, { error: 'إجراء ترحيب غير معروف.' });
+          if (req.method === 'PUT' || req.method === 'POST') {
+            const body = await readJson(req);
+            const inc = body[key] || body;
+            const cur = (G[key] ??= {});
+            if (inc.enabled !== undefined) cur.enabled = !!inc.enabled;
+            if (inc.channel !== undefined) cur.channel = inc.channel ? String(inc.channel).replace(/[^0-9]/g, '') || null : null;
+            if (inc.message !== undefined) cur.message = String(inc.message).slice(0, 1500);
+            if (cur.channel === undefined) cur.channel = guild.systemChannelId || null;
+            if (key === 'welcome' && cur.embed === undefined) cur.embed = true;
+            panel.audit(G, actor, key === 'welcome' ? 'تبديل رسالة الترحيب من اللوحة' : 'تبديل رسالة الوداع من اللوحة', [{ path: `${key}.enabled`, from: null, to: cur.enabled }]);
+            db.save(); db.flush();
+            return json(res, 200, { ok: true, [key]: cur });
+          }
+          return json(res, 404, { error: 'إجراء غير معروف.' });
+        }
+        if (kind === 'lines') {
+          const linesMod = require('./lines');
+          const key = String(rawName || 'divider').replace(/[^a-z0-9_-]/gi, '') || 'divider';
+          if (req.method === 'GET') {
+            const L = (G.lines || {})[key] || {};
+            return json(res, 200, {
+              key,
+              url: L.data ? `data:${L.mime || 'image/png'};base64,${L.data}` : (L.url || '/assets/divider.png'),
+              custom: !!L.data,
+              size: L.data ? Math.round(L.data.length * 0.75) : 0,
+            });
+          }
+          if (req.method === 'PUT' || req.method === 'POST') {
+            const body = await readJson(req);
+            const m = String(body.dataUrl || '').match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+            if (!m) return json(res, 400, { error: 'صورة غير مدعومة (PNG/JPG/WebP)' });
+            const buf = Buffer.from(m[2], 'base64');
+            if (buf.length > 4 * 1024 * 1024) return json(res, 400, { error: 'الصورة كبيرة (الحد 4MB)' });
+            (G.lines ??= {})[key] = { mime: 'image/' + (m[1] === 'jpg' ? 'jpeg' : m[1]), data: m[2], at: Date.now() };
+            panel.audit(G, actor, 'تحديث الخط الفاصل من اللوحة', [{ path: `lines.${key}`, from: null, to: buf.length }]);
+            db.save(); db.flush();
+            return json(res, 200, { ok: true, key, size: buf.length });
+          }
+          return json(res, 405, { error: 'method' });
         }
         if (kind === 'sync') {
           if (req.method === 'GET') return json(res, 200, { syncRuns: (G.syncRuns || []).slice(0, 10) });

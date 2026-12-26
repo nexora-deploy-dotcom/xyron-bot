@@ -5,12 +5,15 @@ const config = require('../settings');
 const logger = require('../logger');
 const { makeWelcomeCard } = require('../welcomeCard');
 const identity = require('../identity');
+const lines = require('../lines');
 
 const textTypes = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 const locks = new Set();
 
 async function sendWelcome(member, channel, w = {}) {
-  const text = fill(w.message || 'أهلاً بك {user} في {server}', member);
+  const withDivider = lines.hasDividerToken(w.message || '');
+  const rawText = fill(w.message || 'أهلاً بك {user} في {server}', member);
+  const text = withDivider ? lines.stripDivider(rawText) : rawText;
   const files = [];
   let cardName = null;
   if (w.card !== false) {
@@ -27,9 +30,13 @@ async function sendWelcome(member, channel, w = {}) {
     if (idn.bio) e.setFooter({ text: idn.bio.slice(0, 200) });
     if (w.image) e.setImage(w.image);
     else if (cardName) e.setImage(`attachment://${cardName}`);
-    return channel.send({ content: `<@${member.id}>`, embeds: [e], files });
+    const sent = await channel.send({ content: `<@${member.id}>`, embeds: [e], files });
+    if (withDivider) await lines.sendDivider(channel, member.guild.id);
+    return sent;
   }
-  return channel.send({ content: text + (w.image ? `\n${w.image}` : ''), files });
+  const sent = await channel.send({ content: text + (w.image ? `\n${w.image}` : ''), files });
+  if (withDivider) await lines.sendDivider(channel, member.guild.id);
+  return sent;
 }
 
 function init(client) {
@@ -51,6 +58,19 @@ function init(client) {
         ch.send({ content: fill(nd.message || '{user}', m) }).then((msg) => setTimeout(() => msg.delete().catch(logger.catch('system')), config.nadekoDeleteAfter || 3000)).catch(logger.catch('system'));
       }
     }
+  });
+
+  client.on(Events.GuildMemberRemove, async (m) => {
+    const G = db.guild(m.guild.id);
+    const gb = G.goodbye;
+    if (!gb || gb.enabled === false || !gb.channel) return;
+    const ch = m.guild.channels.cache.get(gb.channel);
+    if (!ch) return;
+    const withDivider = lines.hasDividerToken(gb.message || '');
+    const raw = fill(gb.message || 'وداعاً {user} 👋 نورت السيرفر ولو لفترة قصيرة.', m);
+    const text = withDivider ? lines.stripDivider(raw) : raw;
+    ch.send({ content: text }).catch(logger.catch('goodbye'));
+    if (withDivider) lines.sendDivider(ch, m.guild.id).catch(logger.catch('goodbye'));
   });
 
   client.on(Events.GuildMemberUpdate, (o, n) => {
