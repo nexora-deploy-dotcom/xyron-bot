@@ -48,6 +48,7 @@ function loadCanvas() {
     try { canvasLib.GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'NotoKufiArabic-Bold.ttf'), 'XyronKufi'); } catch {}
     try { canvasLib.GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'NotoSansArabic-Bold.ttf'), 'XyronSans'); } catch {}
     try { canvasLib.GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'NotoSerifDisplay-ExtraLight.ttf'), 'XyronSerifXThin'); } catch {}
+    try { canvasLib.GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'Cairo.ttf'), 'XyronCairo'); } catch {}
     try { canvasLib.GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'NotoNaskhArabic-Regular.ttf'), 'XyronNaskh'); } catch {}
     fontReady = true;
   }
@@ -180,7 +181,7 @@ async function makeFaryalCard({ displayName, username, avatarBuffer, serverName,
   return canvas.toBuffer('image/png');
 }
 
-async function makeIdCard({ displayName, username, avatarBuffer, serverName, theme, data, background, backgroundBuffer }) {
+async function makeIdCard({ displayName, username, avatarBuffer, serverName, theme, data, background, backgroundBuffer, layout }) {
   const { createCanvas, loadImage } = loadCanvas();
   const t = resolveTheme(theme);
   if (t.id === 'faryal') return makeFaryalCard({ displayName, username, avatarBuffer, serverName, data, background, backgroundBuffer });
@@ -197,8 +198,12 @@ async function makeIdCard({ displayName, username, avatarBuffer, serverName, the
   ctx.restore();
   rr(ctx, 4, 4, W - 8, H - 8, 42); ctx.strokeStyle = t.accent; ctx.lineWidth = 3; ctx.stroke();
 
+  const LY = layout || {};
+  const FONTS = { cairo: 'XyronCairo', kufi: 'XyronKufi', sans: 'XyronSans', naskh: 'XyronNaskh', serif: 'XyronSerifThin' };
+  const FAM = FONTS[String(LY.font || 'cairo').toLowerCase()] || 'XyronCairo';
+  const nameSize = Math.max(28, Math.min(96, +LY.nameSize || 64));
   // صورة دائرية يمين (RTL)
-  const cx = W - 190, cy = 185, rad = 118;
+  const cx = +LY.avatarX || (W - 190), cy = +LY.avatarY || 185, rad = Math.max(50, Math.min(200, +LY.avatarR || 118));
   ctx.beginPath(); ctx.arc(cx, cy, rad + 8, 0, Math.PI * 2); ctx.fillStyle = t.accent; ctx.fill();
   let drew = false;
   if (avatarBuffer) {
@@ -215,20 +220,20 @@ async function makeIdCard({ displayName, username, avatarBuffer, serverName, the
   }
   ctx.textBaseline = 'alphabetic';
   // الاسم واليوزر (محاذاة يمين قبل الصورة)
-  const nameX = W - 345;
+  const nameX = +LY.nameX || (W - 345), nameY = +LY.nameY || 150;
   ctx.direction = 'rtl'; ctx.textAlign = 'right';
-  ctx.fillStyle = t.text; ctx.font = '64px XyronKufi, XyronSans, sans-serif';
+  ctx.fillStyle = t.text; ctx.font = nameSize + 'px ' + FAM + ', XyronKufi, XyronSans, sans-serif';
   let name = String(displayName || username || 'عضو');
   while (ctx.measureText(name).width > 760 && name.length > 4) name = name.slice(0, -2);
-  ctx.fillText(name, nameX, 150);
+  ctx.fillText(name, nameX, nameY);
   ctx.direction = 'ltr'; ctx.fillStyle = t.muted; ctx.font = '38px XyronSans, sans-serif';
-  ctx.fillText(`@${username || ''}`, nameX, 205);
+  ctx.fillText(`@${username || ''}`, nameX, nameY + 55);
   ctx.fillStyle = t.accent; ctx.font = '34px XyronKufi, sans-serif'; ctx.direction = 'rtl';
-  ctx.fillText(`بطاقة هوية • ${t.name}`, nameX, 262);
+  ctx.fillText(`بطاقة هوية • ${t.name}`, nameX, nameY + 112);
 
   // شريط تقدم
   const bar = (y, label, level, rightText, percent, rank) => {
-    ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillStyle = t.text; ctx.font = '40px XyronKufi, XyronSans, sans-serif';
+    ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillStyle = t.text; ctx.font = '40px ' + FAM + ', XyronKufi, XyronSans, sans-serif';
     ctx.fillText(`${label}  LVL ${level}`, W - 70, y);
     ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.fillStyle = t.accent2; ctx.font = '36px XyronSans, sans-serif';
     ctx.fillText(rightText, 70, y);
@@ -239,8 +244,8 @@ async function makeIdCard({ displayName, username, avatarBuffer, serverName, the
     ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillStyle = t.muted; ctx.font = '32px XyronSans, sans-serif';
     ctx.fillText(rank ? `الترتيب: \u200e#${fmt(rank)}` : 'الترتيب: —', W - 70, y + 82);
   };
-  bar(345, '💬 مستوى الرسائل', data.msgLevel, `${fmt(data.messages)} MSG (${fmt(data.msgInto)}/${fmt(data.msgNeeded)} XP)`, data.msgPercent, data.msgRank);
-  bar(465, '🎙️ مستوى الصوت', data.voiceLevel, `${fmt(data.voiceMinutes)}m (${fmt(data.voiceIntoMin)}m / ${fmt(data.voiceNeededMin)}m)`, data.voicePercent, data.voiceRank);
+  bar(+LY.bar1Y || 345, '💬 مستوى الرسائل', data.msgLevel, `${fmt(data.messages)} MSG (${fmt(data.msgInto)}/${fmt(data.msgNeeded)} XP)`, data.msgPercent, data.msgRank);
+  bar(+LY.bar2Y || 465, '🎙️ مستوى الصوت', data.voiceLevel, `${fmt(data.voiceMinutes)}m (${fmt(data.voiceIntoMin)}m / ${fmt(data.voiceNeededMin)}m)`, data.voicePercent, data.voiceRank);
 
   ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.fillStyle = t.muted; ctx.font = '30px XyronKufi, sans-serif';
   ctx.fillText('XYRON BOT', 56, 64);

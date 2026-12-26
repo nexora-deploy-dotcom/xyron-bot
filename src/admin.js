@@ -164,7 +164,7 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
         <div class="row"><input type="file" id="avatarFile" accept="image/png,image/jpeg">
           <button class="btn go" id="saveAvatar">تغيير صورة البوت</button>
           <span class="sub" style="margin:0" id="avatarOut"></span></div>
-        <p class="sub" style="margin:10px 0 0">الصورة دي هي شكل البوت في كل السيرفرات (حد أقصى 8MB، PNG/JPG).</p>
+        <p class="sub" style="margin:10px 0 0">⚠️ تنبيه: صورة البوت عامة — بتتغير في كل السيرفرات اللي فيها البوت، مش للسيرفر ده بس (حد أقصى 8MB، PNG/JPG).</p>
       </div>
       <div class="card">
         <h2 style="margin-top:0">الخط الفاصل — كلمة «خط»</h2>
@@ -194,7 +194,24 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
           <label>لون البارات <input type="color" id="cardBar" value="${esc(design.cardBar || '#b9852c')}"></label>
           <button class="btn go" id="saveCard">حفظ القالب</button>
         </div>
-        <p class="sub" style="margin:12px 0 6px">معاينة حية:</p>
+        <h2 style="margin-top:22px">ترتيب العناصر والخط</h2>
+        <div class="row" style="gap:16px">
+          <label>الخط <select id="cardFont">
+            <option value="cairo">Cairo</option><option value="kufi">Kufi</option><option value="sans">Sans</option><option value="naskh">Naskh</option><option value="serif">Serif</option>
+          </select></label>
+          <label>حجم الاسم <input id="lyNameSize" type="range" min="28" max="96" value="64" style="width:130px"></label>
+          <label>أفقي الصورة <input id="lyAvX" type="range" min="0" max="1400" value="1210" style="width:130px"></label>
+          <label>رأسي الصورة <input id="lyAvY" type="range" min="0" max="560" value="185" style="width:130px"></label>
+          <label>أفقي الاسم <input id="lyNameX" type="range" min="0" max="1400" value="1055" style="width:130px"></label>
+          <label>رأسي الاسم <input id="lyNameY" type="range" min="0" max="560" value="150" style="width:130px"></label>
+          <label>شريط الرسائل <input id="lyBar1" type="range" min="0" max="560" value="345" style="width:130px"></label>
+          <label>شريط الصوت <input id="lyBar2" type="range" min="0" max="560" value="465" style="width:130px"></label>
+          <button class="btn go" id="saveLayout">حفظ الترتيب</button>
+          <span class="sub" style="margin:0" id="lyOut"></span>
+        </div>
+        <p class="sub" style="margin:12px 0 6px">معاينة حقيقية (البوت بيرسمها بنفس الكود اللي بيبعت بيه الكارت):</p>
+        <img id="cardReal" src="/api/guilds/${esc(guild.id)}/card/preview.png" style="width:100%;border:2.5px solid var(--ink);border-radius:16px" alt="">
+        <p class="sub" style="margin:12px 0 6px">معاينة الألوان:</p>
         <div class="cardprev" id="cardPrev" style="background-image:url('${esc(design.cardBgUrl || '/assets/card-bg.jpg')}')">
           <div class="row" style="gap:14px"><div class="av"></div>
             <div><div style="font-size:20px;font-weight:800" id="pvName">اجازة شهر</div>
@@ -349,6 +366,25 @@ cardBgFile.addEventListener('change', () => { const f = cardBgFile.files[0]; if 
 const bg = document.getElementById('cardBg'), tx = document.getElementById('cardText'), bar = document.getElementById('cardBar'), pv = document.getElementById('cardPrev');
 function paint(){ pv.style.backgroundColor = bg.value; pv.style.color = tx.value; pv.querySelectorAll('.fill').forEach(f => f.style.background = bar.value); }
 [bg, tx, bar].forEach(i => i.addEventListener('input', paint)); paint();
+// ترتيب الكارت
+const LY = ${JSON.stringify(design.cardLayout || {})};
+const lyIds = ['lyAvX', 'lyAvY', 'lyNameX', 'lyNameY', 'lyBar1', 'lyBar2', 'lyNameSize'];
+const lyMap = { lyAvX: 'avatarX', lyAvY: 'avatarY', lyNameX: 'nameX', lyNameY: 'nameY', lyBar1: 'bar1Y', lyBar2: 'bar2Y', lyNameSize: 'nameSize' };
+lyIds.forEach(id => { const el = document.getElementById(id); const k = lyMap[id]; if (el && LY[k] !== undefined) el.value = LY[k]; });
+const cardFont = document.getElementById('cardFont'); if (LY.font) cardFont.value = LY.font;
+function refreshCard(){
+  const t = Date.now();
+  document.getElementById('cardReal').src = '/api/guilds/' + GID + '/card/preview.png?v=' + t;
+}
+lyIds.concat(['cardFont']).forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', refreshCard); });
+document.getElementById('saveLayout').addEventListener('click', async () => {
+  const layout = {}; lyIds.forEach(id => { layout[lyMap[id]] = +document.getElementById(id).value; }); layout.font = cardFont.value;
+  const out = document.getElementById('lyOut');
+  const r = await fetch('/api/guilds/' + GID + '/design', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cardLayout: layout }) });
+  const d = await r.json();
+  out.textContent = d.ok ? 'تم حفظ الترتيب ✅' : 'فشل: ' + (d.error || '');
+  refreshCard();
+});
 document.getElementById('saveCard').addEventListener('click', async () => {
   const body = { cardBg: bg.value, cardText: tx.value, cardBar: bar.value };
   if (cardBgData) body.cardBgUrl = cardBgData;
