@@ -44,7 +44,9 @@ tr:last-child td{border-bottom:0}
 @media(max-width:860px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;border-inline-end:0;border-bottom:2.5px solid var(--ink)}main{padding:18px 14px 48px}}
 `;
 
-function page({ session, guild, design, commands, active = 'commands' }) {
+function page({ session, guild, design, commands, welcome = null, goodbye = null, active = 'commands' }) {
+  const wOn = !!(welcome && welcome.enabled !== false);
+  const gOn = !!(goodbye && goodbye.enabled !== false);
   const user = session.data.user || {};
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -74,6 +76,14 @@ function page({ session, guild, design, commands, active = 'commands' }) {
 
     <section id="tab-commands">
       <div class="card">
+        <h2 style="margin-top:0">رسائل السيرفر</h2>
+        <div class="row" style="gap:22px">
+          <label class="row" style="gap:8px"><input type="checkbox" id="welcomeOn" style="width:auto" ${wOn ? 'checked' : ''}> <b>رسالة الترحيب</b> <span class="pill ${wOn ? 'on' : 'off'}" id="welcomeState">${wOn ? 'مفعّلة' : 'معطّلة'}</span></label>
+          <label class="row" style="gap:8px"><input type="checkbox" id="goodbyeOn" style="width:auto" ${gOn ? 'checked' : ''}> <b>رسالة الوداع</b> <span class="pill ${gOn ? 'on' : 'off'}" id="goodbyeState">${gOn ? 'مفعّلة' : 'معطّلة'}</span></label>
+        </div>
+        <p class="sub" style="margin:10px 0 0">ضغطة واحدة تشغّل أو توقف الرسالة، والحالة بتتحفظ في Neon وبتطبق على البوت فوراً.</p>
+      </div>
+      <div class="card">
         <div class="row" style="justify-content:space-between">
           <input id="q" placeholder="ابحث باسم الأمر أو وصفه…" style="min-width:280px;flex:1">
           <select id="cat"><option value="">كل التصنيفات</option></select>
@@ -87,7 +97,18 @@ function page({ session, guild, design, commands, active = 'commands' }) {
 
     <section id="tab-design" class="hide">
       <div class="card">
-        <h2 style="margin-top:0">الخط الفاصل (Banner)</h2>
+        <h2 style="margin-top:0">الخط الفاصل — كلمة «خط»</h2>
+        <p class="sub" style="margin:0 0 12px">اكتب <b>خط</b> في أي رسالة (ترحيب، وداع، إرسال، تكت) وهيتحول لصورة الفاصل دي تلقائياً. غيّر الصورة من هنا.</p>
+        <div class="row"><input type="file" id="dividerFile" accept="image/png,image/jpeg,image/webp">
+          <button class="btn go" id="saveDivider">حفظ الخط</button>
+          <span id="dividerMsg" class="sub" style="margin:0"></span></div>
+        <p class="sub" style="margin:14px 0 6px">المعاينة الحالية (على خلفية داكنة زي ديسكورد):</p>
+        <div style="background:#313338;border:2.5px solid var(--ink);border-radius:14px;padding:14px;text-align:center">
+          <img id="dividerPrev" src="${esc(design.dividerUrl || '/assets/divider.png')}" alt="" style="max-width:100%;max-height:110px">
+        </div>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">بانر أعلى الرسالة</h2>
         <div class="row"><input type="file" id="bannerFile" accept="image/*">
           <label>الارتفاع <input id="bannerH" type="number" value="${esc(design.bannerHeight || 120)}" style="width:90px"></label>
           <select id="bannerAlign"><option value="center">وسط</option><option value="right">يمين</option><option value="left">شمال</option></select>
@@ -124,7 +145,9 @@ function page({ session, guild, design, commands, active = 'commands' }) {
           <button class="btn go" id="sendBtn">إرسال</button></div>
         <textarea id="msg" rows="6" placeholder="اكتب نص الرسالة… (Markdown مدعوم)" style="width:100%;margin-top:12px"></textarea>
         <p class="sub" style="margin:10px 0 6px">معاينة حية:</p>
-        <div class="cardprev" style="background:#313338;color:#dbdee1;min-height:auto"><div id="msgPrev" style="white-space:pre-wrap"></div></div>
+        <div class="cardprev" style="background:#313338;color:#dbdee1;min-height:auto"><div id="msgPrev" style="white-space:pre-wrap"></div>
+          <img id="msgDiv" src="${esc(design.dividerUrl || '/assets/divider.png')}" alt="" style="display:none;max-width:100%;max-height:90px;margin-top:10px"></div>
+        <p class="sub" style="margin:8px 0 0">لو كتبت كلمة <b>خط</b> في سطر لوحده، الصورة دي هتنزل كفاصل بعد الرسالة.</p>
         <p id="sendMsg" class="sub" style="margin-top:10px"></p>
       </div>
     </section>
@@ -155,7 +178,28 @@ document.querySelectorAll('[data-tab]').forEach(a => a.addEventListener('click',
   document.querySelectorAll('[data-tab]').forEach(x => x.classList.remove('on')); a.classList.add('on');
   ['commands','design','send'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hide', t !== a.dataset.tab));
 }));
+// رسائل السيرفر (ترحيب/وداع)
+async function toggleMsg(kind, on, pillId) {
+  const body = {}; body[kind] = { enabled: on };
+  const r = await fetch('/api/guilds/' + GID + '/' + kind, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json();
+  const pill = document.getElementById(pillId);
+  const ok = !!(d.ok && d[kind] && d[kind].enabled === on);
+  pill.textContent = ok ? (on ? 'مفعّلة' : 'معطّلة') : 'فشل الحفظ';
+  pill.className = 'pill ' + (ok && on ? 'on' : 'off');
+}
+document.getElementById('welcomeOn').addEventListener('change', e => toggleMsg('welcome', e.target.checked, 'welcomeState'));
+document.getElementById('goodbyeOn').addEventListener('change', e => toggleMsg('goodbye', e.target.checked, 'goodbyeState'));
 // تصميم
+const dividerFile = document.getElementById('dividerFile'), dividerPrev = document.getElementById('dividerPrev');
+dividerFile.addEventListener('change', () => { const f = dividerFile.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { dividerPrev.src = rd.result; dividerPrev.dataset.b64 = rd.result; document.getElementById('msgDiv').src = rd.result; }; rd.readAsDataURL(f); });
+document.getElementById('saveDivider').addEventListener('click', async () => {
+  const out = document.getElementById('dividerMsg');
+  if (!dividerPrev.dataset.b64) { out.textContent = 'اختر صورة الأول'; return; }
+  const r = await fetch('/api/guilds/' + GID + '/lines/divider', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl: dividerPrev.dataset.b64 }) });
+  const d = await r.json();
+  out.textContent = d.ok ? 'تم الحفظ — الرسائل الجديدة هتستخدم الخط ده فوراً ✅' : 'فشل: ' + (d.error || '');
+});
 const bannerFile = document.getElementById('bannerFile'), bannerPrev = document.getElementById('bannerPrev');
 bannerFile.addEventListener('change', () => { const f = bannerFile.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { bannerPrev.src = rd.result; bannerPrev.dataset.b64 = rd.result; }; rd.readAsDataURL(f); });
 document.getElementById('bannerH').addEventListener('input', e => { bannerPrev.style.maxHeight = e.target.value + 'px'; });
@@ -168,7 +212,7 @@ const cardBgFile = document.getElementById('cardBgFile');
 let cardBgData = null;
 cardBgFile.addEventListener('change', () => { const f = cardBgFile.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { cardBgData = rd.result; document.getElementById('cardPrev').style.backgroundImage = 'url(' + rd.result + ')'; }; rd.readAsDataURL(f); });
 const bg = document.getElementById('cardBg'), tx = document.getElementById('cardText'), bar = document.getElementById('cardBar'), pv = document.getElementById('cardPrev');
-function paint(){ pv.style.background = bg.value; pv.style.color = tx.value; pv.querySelectorAll('.fill').forEach(f => f.style.background = bar.value); }
+function paint(){ pv.style.backgroundColor = bg.value; pv.style.color = tx.value; pv.querySelectorAll('.fill').forEach(f => f.style.background = bar.value); }
 [bg, tx, bar].forEach(i => i.addEventListener('input', paint)); paint();
 document.getElementById('saveCard').addEventListener('click', async () => {
   const body = { cardBg: bg.value, cardText: tx.value, cardBar: bar.value };
@@ -178,7 +222,11 @@ document.getElementById('saveCard').addEventListener('click', async () => {
 });
 // إرسال
 const msg = document.getElementById('msg'), msgPrev = document.getElementById('msgPrev');
-msg.addEventListener('input', () => { msgPrev.textContent = msg.value; });
+msg.addEventListener('input', () => {
+  const hasLine = /(^|\n)\s*خط\s*(\n|$)/.test(msg.value) || msg.value.includes('{خط}');
+  msgPrev.textContent = msg.value.replace(/\{خط\}/g, '').replace(/(^|\n)[ \t]*خط[ \t]*(?=\n|$)/g, '');
+  document.getElementById('msgDiv').style.display = hasLine ? 'block' : 'none';
+});
 document.getElementById('sendBtn').addEventListener('click', async () => {
   const out = document.getElementById('sendMsg');
   const r = await fetch('/api/guilds/' + GID + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: document.getElementById('chId').value, message: msg.value }) });
