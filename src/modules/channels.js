@@ -246,6 +246,32 @@ const commands = [
       return ctx.reply({ embeds: [emb(rows.join('\n') || 'لا توجد رومات.', '😍 الرياكشن التلقائي')], ephemeral: true });
     },
   },
+
+  {
+    name: 'قفل', description: 'قفل الروم: منع @everyone من الكتابة', perm: 'ManageChannels',
+    prefix: ['قفل'], barePrefix: ['قفل', 'ق'], bareAlone: true, bareMaxLength: 60, bareMaxWords: 6,
+    options: [{ name: 'channel', type: 'channel', description: 'الروم (افتراضي: الحالي)', required: false, channelTypes: textTypes }],
+    async run(ctx) {
+      const ch = ctx.args.channel || ctx.channel;
+      try {
+        await ch.permissionOverwrites.edit(ctx.guild.roles.everyone, { SendMessages: false }, { reason: `قفل بواسطة ${ctx.user.tag || ctx.user.username}` });
+        return ctx.ok(`🔒 تم قفل <#${ch.id}>.`);
+      } catch (e) { return ctx.err(`تعذر القفل: ${e.message}`); }
+    },
+  },
+  {
+    name: 'فتح', description: 'فتح الروم: السماح لـ@everyone بالكتابة', perm: 'ManageChannels',
+    prefix: ['فتح'], barePrefix: ['فتح', 'ف'], bareAlone: true, bareMaxLength: 60, bareMaxWords: 6,
+    options: [{ name: 'channel', type: 'channel', description: 'الروم (افتراضي: الحالي)', required: false, channelTypes: textTypes }],
+    async run(ctx) {
+      const ch = ctx.args.channel || ctx.channel;
+      try {
+        await ch.permissionOverwrites.edit(ctx.guild.roles.everyone, { SendMessages: null }, { reason: `فتح بواسطة ${ctx.user.tag || ctx.user.username}` });
+        return ctx.ok(`🔓 تم فتح <#${ch.id}>.`);
+      } catch (e) { return ctx.err(`تعذر الفتح: ${e.message}`); }
+    },
+  },
+
 ];
 
 function init(client) { client.on(Events.MessageCreate, (m) => onMessage(m).catch((e) => console.error('[channels]', e))); }

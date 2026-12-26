@@ -88,6 +88,12 @@ function init(client) {
 
   client.on(Events.MessageCreate, async (m) => {
     if (m.author.bot || !m.guild) return;
+    // كلمة «خط» لوحدها = إرسال الخط الفاصل
+    const bareLine = m.content.trim().replace(/^[{]|[}]$/g, '');
+    if (bareLine === 'خط' || bareLine === 'الخط') {
+      lines.sendDivider(m.channel, m.guild.id).catch(logger.catch('divider'));
+      return;
+    }
     const am = db.guild(m.guild.id).autoMessage?.[m.channelId];
     if (!am || locks.has(m.channelId)) return;
     locks.add(m.channelId);

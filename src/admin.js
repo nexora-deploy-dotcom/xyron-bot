@@ -152,7 +152,7 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
         </div>
       </div>
       <div class="card" style="padding:0;overflow:hidden">
-        <table><thead><tr><th style="width:34%">الأمر</th><th>الوصف</th><th style="width:110px">الحالة</th><th style="width:110px">تعديل</th></tr></thead>
+        <table><thead><tr><th style="width:22%">الأمر</th><th style="width:20%">اكتبه كده</th><th>الوصف</th><th style="width:100px">مين ينفذه</th><th style="width:100px">الحالة</th><th style="width:100px">تعديل</th></tr></thead>
         <tbody id="rows"></tbody></table>
       </div>
     </section>
@@ -324,9 +324,15 @@ const rows = document.getElementById('rows'), q = document.getElementById('q'), 
 function draw(){
   const term = (q.value || '').trim().toLowerCase(), c = cat.value;
   const list = CMDS.filter(x => (!term || (x.name + ' ' + (x.description || '')).toLowerCase().includes(term)) && (!c || x.category === c));
-  rows.innerHTML = list.map(x => '<tr><td><b>/' + x.name + '</b></td><td class="sub" style="margin:0">' + (x.description || '—') + '</td>' +
-    '<td><span class="pill ' + (x.enabled ? 'on' : 'off') + '">' + (x.enabled ? 'مفعّل' : 'معطّل') + '</span></td>' +
-    '<td><button class="btn sm" data-t="' + x.name + '">' + (x.enabled ? 'إيقاف' : 'تشغيل') + '</button></td></tr>').join('');
+  rows.innerHTML = list.map(x => {
+    const word = x.word ? ('<b>' + x.word + '</b>') : ('<span class="idchip">/' + x.name + '</span>');
+    const ex = x.word ? ('<span class="sub" style="margin:0">مثال: ' + x.word + ' @عضو' + (x.perm ? ' السبب' : '') + '</span>') : '';
+    return '<tr><td><b>' + x.name + '</b></td><td>' + word + '<br>' + ex + '</td>' +
+      '<td class="sub" style="margin:0">' + (x.description || '—') + '</td>' +
+      '<td><span class="pill">' + (x.permLabel || 'الكل') + '</span></td>' +
+      '<td><span class="pill ' + (x.enabled ? 'on' : 'off') + '">' + (x.enabled ? 'مفعّل' : 'معطّل') + '</span></td>' +
+      '<td><button class="btn sm" data-t="' + x.name + '">' + (x.enabled ? 'إيقاف' : 'تشغيل') + '</button></td></tr>';
+  }).join('');
 }
 rows.addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-t]'); if (!b) return;

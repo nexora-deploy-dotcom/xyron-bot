@@ -722,6 +722,12 @@ function serveWeb(res, pathname) {
     file === index ? { 'Cache-Control': 'no-cache' } : { 'Cache-Control': 'public, max-age=31536000, immutable' });
   return true;
 }
+const PERM_PERM_LABEL = {
+  Administrator: 'أدمن', ManageGuild: 'إدارة السيرفر', ManageRoles: 'إدارة الرتب', ManageChannels: 'إدارة القنوات',
+  ManageMessages: 'إدارة الرسائل', ManageNicknames: 'إدارة الأسماء', KickMembers: 'طرد', BanMembers: 'حظر',
+  ModerateMembers: 'تايم أوت', ViewAuditLog: 'سجل التدقيق', ManageWebhooks: 'ويب هوك', MentionEveryone: 'منشن الكل',
+  ManageEmojisAndStickers: 'إيموجي', ManageEvents: 'فعاليات', CreateInvite: 'إنشاء دعوة', ManageThreads: 'ثريدات',
+};
 function builtinCommands(G) {
   let registry; try { registry = require('./registry'); } catch { registry = { slash: new Map(), prefix: new Map() }; }
   const toggles = G.commandToggles || {};
@@ -736,6 +742,10 @@ function builtinCommands(G) {
     name: d.name, description: d.description || '', enabled: toggles[d.name] !== false, category: CAT(d.name),
     subs: (d.subs || []).map((x) => x.name),
     prefixes: [...registry.prefix.entries()].filter(([, v]) => v === d).map(([k]) => k),
+    words: d.bareWords || [],
+    word: (d.bareWords && d.bareWords[0]) || null,
+    perm: d.perm || null,
+    permLabel: d.perm ? (PERM_PERM_LABEL[d.perm] || d.perm) : 'الكل',
   })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 }
 function createServer(client) {

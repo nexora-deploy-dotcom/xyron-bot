@@ -38,6 +38,7 @@ function load(client) {
     }
     if (m.init) m.init(client);
   }
+  installBareWords();
 }
 
 async function deploy(client) {
@@ -122,11 +123,13 @@ async function handleMessage(message, client) {
     // أوامر بدون برفكس (مثل: خط FARYAL) — بحذر حتى لا تلتقط كلامًا عاديًا:
     // الكلمة الأولى مطابقة تمامًا + نص بعدها في نفس السطر، قصير (<=40 حرفًا و<=4 كلمات).
     // الكولداون مطبق في core.execute. ما لا يطابق يُتجاهل بصمت.
-    mm = content.match(/^(\S+)\s+([^\n]+)$/);
+    mm = content.match(/^(\S+)(?:\s+([^\n]+))?$/);
     if (!mm) return;
-    alias = mm[1].toLowerCase();
+    alias = mm[1].toLowerCase().replace(/^[{]|[}]$/g, '');
     def = barePrefix.get(alias);
     if (!def) return;
+    if (!mm[2] && !def.bareAlone) return;
+    mm[2] = mm[2] || '';
     const bareText = mm[2].trim();
     const maxLen = def.bareMaxLength || 40;
     const maxWords = def.bareMaxWords || 4;
@@ -159,6 +162,39 @@ async function handleMessage(message, client) {
   if (parsed.error) return ctx.err(parsed.error);
   ctx.args = parsed.args;
   await core.execute(def, ctx);
+}
+
+
+// ===== أوامر بالكلمات العادية (بدون / أو برفكس) =====
+const BARE_WORDS = {
+  'بان': { cmd: 'ban' },
+  'كيك': { cmd: 'kick' },
+  'تايم': { cmd: 'timeout' },
+  'انتايم': { cmd: 'timeout', preset: { duration: '0' } },
+  'ترقية': { cmd: 'ترقية' },
+  'تخفيض': { cmd: 'تخفيض' },
+  'سجن': { cmd: 'سجن' },
+  'افراج': { cmd: 'سجن', preset: { sub: 'افراج' } },
+  'قفل': { cmd: 'قفل', alone: true },
+  'فتح': { cmd: 'فتح', alone: true },
+  'ق': { cmd: 'قفل', alone: true },
+  'ف': { cmd: 'فتح', alone: true },
+};
+
+function installBareWords() {
+  for (const [word, cfg] of Object.entries(BARE_WORDS)) {
+    let def = slash.get(cfg.cmd);
+    if (!def) def = [...slash.values()].find((d) => d.name === cfg.cmd);
+    if (!def) continue;
+    if (!barePrefix.has(word)) barePrefix.set(word, def);
+    def.barePrefix = [...new Set([...(def.barePrefix || []), word])];
+    if (cfg.alone) def.bareAlone = true;
+    if (cfg.preset) {
+      def.prefixPresets = def.prefixPresets || {};
+      def.prefixPresets[word] = { ...(def.prefixPresets[word] || {}), ...cfg.preset };
+    }
+    def.bareWords = [...new Set([...(def.bareWords || []), word])];
+  }
 }
 
 module.exports = { load, deploy, ready, handleInteraction, handleMessage, slash, prefix, barePrefix, mods };
