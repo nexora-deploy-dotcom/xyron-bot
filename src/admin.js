@@ -62,6 +62,7 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
     ['goodbye', '🚪 الوداع'],
     ['identity', '🪪 الهوية والمظهر'],
     ['design', '🎨 كارت البروفايل'],
+    ['broadcast', '📢 البث'],
     ['send', '✉️ إرسال رسالة'],
   ];
   const chOptions = (sel) => channels.map((c) => `<option value="${esc(c.id)}" ${String(sel) === String(c.id) ? 'selected' : ''}>#${esc(c.name)} — ${esc(c.id)}</option>`).join('');
@@ -206,6 +207,23 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
       </div>
     </section>
 
+    <section id="tab-broadcast" class="hide">
+      <div class="card">
+        <h2 style="margin-top:0">بث رسالة لعدة قنوات</h2>
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn sm" id="pickAll">تحديد كل القنوات</button>
+          <button class="btn sm" id="pickNone">إلغاء التحديد</button>
+          <span class="sub" style="margin:0" id="pickCount">0 قناة محددة</span>
+        </div>
+        <div style="max-height:260px;overflow:auto;border:2px solid var(--ink);border-radius:14px;padding:10px;background:#fff">
+          ${channels.map((c) => `<label class="row" style="gap:8px;padding:4px 0"><input type="checkbox" class="bch" value="${esc(c.id)}" style="width:auto"> #${esc(c.name)} <span class="idchip">${esc(c.id)}</span></label>`).join('')}
+        </div>
+        <textarea id="bmsg" rows="5" placeholder="نص الرسالة… ولو كتبت «خط» في سطر لوحده هينزل الفاصل" style="width:100%;margin-top:12px"></textarea>
+        <div class="dpreview" style="margin-top:10px"><div class="body" id="bprev"></div><img class="sep" id="bdiv" src="${esc(dividerSrc)}" style="display:none"></div>
+        <div class="row" style="margin-top:12px"><button class="btn go" id="bSend">بث الرسالة</button><span class="sub" style="margin:0" id="bOut"></span></div>
+      </div>
+    </section>
+
     <section id="tab-send" class="hide">
       <div class="card">
         <h2 style="margin-top:0">إرسال رسالة لقناة</h2>
@@ -272,7 +290,8 @@ async function toggleMsg(kind, on, pillId) {
   if (quick) quick.addEventListener('change', e => toggleMsg(kind, e.target.checked, kind + 'QuickState'));
   if (on) on.addEventListener('change', e => toggleMsg(kind, e.target.checked, kind + 'State'));
   const sel = document.getElementById(kind + 'Channel');
-  if (sel) sel.addEventListener('change', () => { document.getElementById(kind + 'ChannelId').textContent = sel.value; });
+  if (sel) { sel.addEventListener('change', () => { document.getElementById(kind + 'ChannelId').textContent = sel.value; });
+    if (sel.value && document.getElementById(kind + 'ChannelId').textContent.trim() === '—') document.getElementById(kind + 'ChannelId').textContent = sel.value; }
   const ta = document.getElementById(kind + 'Msg');
   const prev = document.getElementById(kind + 'Prev'), sep = document.getElementById(kind + 'Sep');
   function paintMsg(){
@@ -335,6 +354,30 @@ document.getElementById('saveCard').addEventListener('click', async () => {
   if (cardBgData) body.cardBgUrl = cardBgData;
   const r = await fetch('/api/guilds/' + GID + '/design', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   alert((await r.json()).ok ? 'تم حفظ القالب ✅' : 'فشل الحفظ');
+});
+// البث
+const bchs = [...document.querySelectorAll('.bch')];
+const pickCount = document.getElementById('pickCount');
+function countPick(){ pickCount.textContent = bchs.filter(b => b.checked).length + ' قناة محددة'; }
+bchs.forEach(b => b.addEventListener('change', countPick));
+document.getElementById('pickAll').addEventListener('click', () => { bchs.forEach(b => b.checked = true); countPick(); });
+document.getElementById('pickNone').addEventListener('click', () => { bchs.forEach(b => b.checked = false); countPick(); });
+const bmsg = document.getElementById('bmsg');
+bmsg.addEventListener('input', () => {
+  const raw = bmsg.value || '';
+  const hasLine = raw.split('\n').some(l => l.trim() === 'خط') || raw.includes('{خط}');
+  document.getElementById('bprev').textContent = raw.split('{خط}').join('').split('\n').filter(l => l.trim() !== 'خط').join('\n');
+  document.getElementById('bdiv').style.display = hasLine ? 'block' : 'none';
+});
+document.getElementById('bSend').addEventListener('click', async () => {
+  const out = document.getElementById('bOut');
+  const chans = bchs.filter(b => b.checked).map(b => b.value);
+  if (!chans.length) { out.textContent = 'اختار قناة واحدة على الأقل'; return; }
+  if (!confirm('هتبعت الرسالة لـ ' + chans.length + ' قناة. تأكد؟')) return;
+  out.textContent = 'جاري البث…';
+  const r = await fetch('/api/guilds/' + GID + '/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channels: chans, message: bmsg.value }) });
+  const d = await r.json();
+  out.textContent = d.ok ? ('تم الإرسال لـ ' + d.sent + ' من ' + d.total + ' قناة' + (d.failed && d.failed.length ? ' — فشل ' + d.failed.length : '')) : ('فشل: ' + (d.error || ''));
 });
 // إرسال
 const msg = document.getElementById('msg'), msgPrev = document.getElementById('msgPrev');

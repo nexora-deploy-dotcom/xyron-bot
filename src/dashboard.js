@@ -853,7 +853,7 @@ function createServer(client) {
         }));
         return json(res, 200, { guilds });
       }
-      const guildMatch = url.pathname.match(/^\/api\/guilds\/(\d{17,20})\/(settings|commands|keywords|giveaways|analytics|features|audit|simulate|clone|backups|identity|meta|builtin|aliases|roles|welcome|goodbye|lines|sync)(?:\/([^/]+))?(?:\/([^/]+))?$/);
+      const guildMatch = url.pathname.match(/^\/api\/guilds\/(\d{17,20})\/(settings|commands|keywords|giveaways|analytics|features|audit|simulate|clone|backups|identity|meta|builtin|aliases|roles|welcome|goodbye|lines|send|broadcast|sync)(?:\/([^/]+))?(?:\/([^/]+))?$/);
       if (guildMatch) {
         if (!requireAuth()) return;
         const [, guildId, kind, rawName, rawAction] = guildMatch;
@@ -914,6 +914,27 @@ function createServer(client) {
             db.save(); db.flush();
             return json(res, 200, { ok: true, design: d });
           }
+        }
+        if (kind === 'broadcast') {
+          if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+          const body = await readJson(req);
+          const linesMod = require('./lines');
+          const ids = Array.isArray(body.channels) ? body.channels.map((x) => String(x).replace(/[^0-9]/g, '')).filter(Boolean).slice(0, 60) : [];
+          if (!ids.length) return json(res, 400, { error: 'اختر قناة واحدة على الأقل' });
+          const rawText = String(body.message || '').slice(0, 1900);
+          if (!rawText.trim()) return json(res, 400, { error: 'الرسالة فاضية' });
+          const withDivider = linesMod.hasDividerToken(rawText);
+          const text = withDivider ? linesMod.stripDivider(rawText) : rawText;
+          let sent = 0; const failed = [];
+          for (const id of ids) {
+            const ch = guild.channels.cache.get(id);
+            if (!ch || !ch.isTextBased()) { failed.push({ id, error: 'قناة غير متاحة' }); continue; }
+            try { await ch.send({ content: text }); if (withDivider) await linesMod.sendDivider(ch, guildId); sent++; }
+            catch (e) { failed.push({ id, error: e.message }); }
+            await new Promise((r) => setTimeout(r, 350));
+          }
+          panel.audit(G, actor, 'بث رسالة من اللوحة', [{ path: 'broadcast', from: null, to: sent }]);
+          return json(res, 200, { ok: true, sent, total: ids.length, failed, divider: withDivider });
         }
         if (kind === 'send') {
           if (req.method !== 'POST') return json(res, 405, { error: 'method' });
