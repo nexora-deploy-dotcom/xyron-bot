@@ -1122,6 +1122,7 @@ function createServer(client) {
             const L = (G.lines || {})[key] || {};
             return json(res, 200, {
               key,
+              id: L.at ? `div-${L.at}` : 'default',
               url: L.data ? `data:${L.mime || 'image/png'};base64,${L.data}` : (L.url || '/assets/divider.png'),
               custom: !!L.data,
               size: L.data ? Math.round(L.data.length * 0.75) : 0,
@@ -1136,7 +1137,7 @@ function createServer(client) {
             (G.lines ??= {})[key] = { mime: 'image/' + (m[1] === 'jpg' ? 'jpeg' : m[1]), data: m[2], at: Date.now() };
             panel.audit(G, actor, 'تحديث الخط الفاصل من اللوحة', [{ path: `lines.${key}`, from: null, to: buf.length }]);
             db.save(); db.flush();
-            return json(res, 200, { ok: true, key, size: buf.length });
+            return json(res, 200, { ok: true, key, id: `div-${(G.lines[key] || {}).at}`, size: buf.length });
           }
           return json(res, 405, { error: 'method' });
         }

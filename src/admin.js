@@ -189,8 +189,10 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
         <div class="row"><input type="file" id="dividerFile" accept="image/png,image/jpeg,image/webp">
           <button class="btn go" id="saveDivider">حفظ الخط</button>
           <span class="sub" style="margin:0" id="dividerMsg"></span></div>
-        <p class="sub" style="margin:14px 0 6px">المعاينة الحالية:</p>
+        <p class="sub" style="margin:14px 0 6px">المعاينة الحالية (الخط الثابت اللي البوت بيستخدمه):</p>
         <div class="dpreview" style="text-align:center"><img id="dividerPrev" src="${esc(dividerSrc)}" alt="" style="max-width:100%;max-height:110px"></div>
+        <p class="sub" style="margin:10px 0 0">ID الخط: <span class="idchip" id="dividerId">${esc((design.dividerId || 'default'))}</span> <button class="btn sm" data-copy="dividerId">نسخ</button></p>
+        <p class="sub" style="margin:6px 0 0">لما ترفع صورة جديدة، دي بتحل محل القديمة (البوت بيقرأ آخر واحدة مرفوعة).</p>
       </div>
       <div class="card">
         <h2 style="margin-top:0">بانر الرسائل وألوان الهوية</h2>
@@ -415,6 +417,7 @@ document.getElementById('saveDivider').addEventListener('click', async () => {
   const r = await fetch('/api/guilds/' + GID + '/lines/divider', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl: dividerPrev.dataset.b64 }) });
   const d = await r.json();
   out.textContent = d.ok ? 'تم الحفظ — الرسائل الجديدة هتستخدم الخط ده فوراً ✅' : 'فشل: ' + (d.error || '');
+  if (d.ok && d.id) { const chip = document.getElementById('dividerId'); if (chip) chip.textContent = d.id; }
 });
 // البانر
 const bannerFile = document.getElementById('bannerFile'), bannerPrev = document.getElementById('bannerPrev');
