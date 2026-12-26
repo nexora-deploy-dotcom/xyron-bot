@@ -819,7 +819,9 @@ function createServer(client) {
         const g = client.guilds.cache.get(gid);
         if (!g) return send(res, 404, layout('غير موجود', '<div class="card"><h1>البوت غير موجود في هذا السيرفر — أضفه أولاً</h1></div>'));
         const G2 = db.guild(gid);
-        return send(res, 200, admin.page({ session: sid, guild: g, design: G2.design || {}, commands: builtinCommands(G2), welcome: G2.welcome || null, goodbye: G2.goodbye || null }));
+        const chList = [...g.channels.cache.values()].filter((c) => c.isTextBased() && !c.isVoiceBased()).map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+        const roleList = [...g.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name, color: r.hexColor }));
+        return send(res, 200, admin.page({ session: sid, guild: g, design: G2.design || {}, commands: builtinCommands(G2), welcome: G2.welcome || null, goodbye: G2.goodbye || null, channels: chList, roles: roleList }));
       }
       if (req.method === 'GET' && url.pathname.startsWith('/uploads/')) {
         const f = path.join(UPLOAD_DIR, path.basename(url.pathname));
@@ -1102,6 +1104,20 @@ function createServer(client) {
           panel.audit(G, actor, `نسخ إعدادات من سيرفر ${fromId}`, panel.diffValues(before, G));
           db.save(); db.flush();
           return json(res, 200, { sections, notes, settings: sanitizeSettings(G) });
+        }
+        if (kind === 'identity' && rawName === 'botavatar') {
+          if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+          const body = await readJson(req);
+          const m = String(body.dataUrl || '').match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+          if (!m) return json(res, 400, { error: 'صورة غير مدعومة (PNG/JPG/WebP)' });
+          const buf = Buffer.from(m[2], 'base64');
+          if (buf.length > 8 * 1024 * 1024) return json(res, 400, { error: 'الصورة كبيرة (الحد 8MB)' });
+          try {
+            await client.user.setAvatar(buf);
+            panel.audit(G, actor, 'تغيير صورة البوت من اللوحة', []);
+            db.save(); db.flush();
+            return json(res, 200, { ok: true, avatar: client.user.displayAvatarURL({ size: 256 }) });
+          } catch (e) { return json(res, 400, { error: e.message }); }
         }
         if (kind === 'identity') {
           if (req.method === 'GET') return json(res, 200, { identity: identity.cfg(G), displayName: identity.displayName(guildId) });
