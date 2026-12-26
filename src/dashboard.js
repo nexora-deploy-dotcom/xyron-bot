@@ -709,6 +709,8 @@ function validateSettings(guild, body) {
   return out;
 }
 
+const admin = require('./admin');
+const UPLOAD_DIR = path.join(process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, '..', 'data'), 'uploads');
 const WEB_DIST = path.join(__dirname, '..', 'apps', 'web', 'dist');
 const MIME = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.png':'image/png', '.jpg':'image/jpeg', '.ico':'image/x-icon', '.json':'application/json', '.woff2':'font/woff2' };
 function serveWeb(res, pathname) {
@@ -723,8 +725,15 @@ function serveWeb(res, pathname) {
 function builtinCommands(G) {
   let registry; try { registry = require('./registry'); } catch { registry = { slash: new Map(), prefix: new Map() }; }
   const toggles = G.commandToggles || {};
+  const CAT = (n) => /^(ban|kick|mute|timeout|warn|clear|purge|lock|unlock|slowmode|nick|role|unban)/.test(n) ? 'إدارة'
+    : /^(ticket|tickets)/.test(n) ? 'تكت'
+    : /^(bank|balance|daily|work|pay|xp|level|rank|top|leaderboard|shop|buy)/.test(n) ? 'اقتصاد وXP'
+    : /^(welcome|greet|bye|goodbye)/.test(n) ? 'ترحيب'
+    : /^(giveaway|gw|reroll)/.test(n) ? 'جيف أواي'
+    : /^(play|game|mafia|trivia|guess)/.test(n) ? 'ألعاب'
+    : 'عام';
   return [...registry.slash.values()].map((d) => ({
-    name: d.name, description: d.description || '', enabled: toggles[d.name] !== false,
+    name: d.name, description: d.description || '', enabled: toggles[d.name] !== false, category: CAT(d.name),
     subs: (d.subs || []).map((x) => x.name),
     prefixes: [...registry.prefix.entries()].filter(([, v]) => v === d).map(([k]) => k),
   })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
@@ -801,6 +810,22 @@ function createServer(client) {
         res.writeHead(302, { Location: '/', 'Set-Cookie': sessionCookie(req, '', 0) });
         return res.end();
       }
+      if (req.method === 'GET' && url.pathname.startsWith('/app/')) {
+        const sid = readSession(req);
+        if (!sid) { res.writeHead(302, { Location: '/login' }); return res.end(); }
+        const gid = url.pathname.split('/')[2];
+        const ug = (sid.data.guilds || []).find((g) => g.id === gid);
+        if (!ug || !canManageGuild(ug)) return send(res, 403, layout('ممنوع', '<div class="card"><h1>لا تملك صلاحية إدارة هذا السيرفر</h1></div>'));
+        const g = client.guilds.cache.get(gid);
+        if (!g) return send(res, 404, layout('غير موجود', '<div class="card"><h1>البوت غير موجود في هذا السيرفر — أضفه أولاً</h1></div>'));
+        const G2 = db.guild(gid);
+        return send(res, 200, admin.page({ session: sid, guild: g, design: G2.design || {}, commands: builtinCommands(G2) }));
+      }
+      if (req.method === 'GET' && url.pathname.startsWith('/uploads/')) {
+        const f = path.join(UPLOAD_DIR, path.basename(url.pathname));
+        if (!fs.existsSync(f)) return json(res, 404, { error: 'not found' });
+        return send(res, 200, fs.readFileSync(f), MIME[path.extname(f)] || 'image/png', { 'Cache-Control': 'public, max-age=86400' });
+      }
       if (req.method === 'GET' && url.pathname === '/dashboard') {
         if (!readSession(req)) { res.writeHead(302, { Location: '/login' }); return res.end(); }
         if (serveWeb(res, '/')) return;
@@ -855,6 +880,49 @@ function createServer(client) {
             return json(res, 200, { commands: builtinCommands(G) });
           }
           return json(res, 404, { error: 'إجراء أوامر غير معروف.' });
+        }
+        if (kind === 'design') {
+          if (req.method === 'GET') return json(res, 200, { design: G.design || {} });
+          if (req.method === 'PUT') {
+            const body = await readJson(req);
+            const d = (G.design ??= {});
+            if (typeof body.bannerUrl === 'string' && body.bannerUrl.startsWith('data:image/')) {
+              const m = body.bannerUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+              if (!m) return json(res, 400, { error: 'صورة غير مدعومة' });
+              fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+              const name = `${guildId}-banner-${Date.now()}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
+              fs.writeFileSync(path.join(UPLOAD_DIR, name), Buffer.from(m[2], 'base64'));
+              d.bannerUrl = '/uploads/' + name;
+            } else if (typeof body.bannerUrl === 'string') { d.bannerUrl = body.bannerUrl; }
+            if (body.bannerHeight) d.bannerHeight = Math.max(40, Math.min(400, +body.bannerHeight));
+            if (body.bannerAlign) d.bannerAlign = String(body.bannerAlign).slice(0, 10);
+            if (body.cardBg) d.cardBg = String(body.cardBg).slice(0, 20);
+            if (typeof body.cardBgUrl === 'string' && body.cardBgUrl.startsWith('data:image/')) {
+              const mm = body.cardBgUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+              if (mm) {
+                fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+                const nm = `${guildId}-cardbg-${Date.now()}.${mm[1] === 'jpeg' ? 'jpg' : mm[1]}`;
+                fs.writeFileSync(path.join(UPLOAD_DIR, nm), Buffer.from(mm[2], 'base64'));
+                d.cardBgUrl = '/uploads/' + nm;
+              }
+            }
+            if (body.cardText) d.cardText = String(body.cardText).slice(0, 20);
+            if (body.cardBar) d.cardBar = String(body.cardBar).slice(0, 20);
+            panel.audit(G, actor, 'تحديث التصميم من اللوحة', []);
+            db.save(); db.flush();
+            return json(res, 200, { ok: true, design: d });
+          }
+        }
+        if (kind === 'send') {
+          if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+          const body = await readJson(req);
+          const raw = String(body.channel || '').trim().replace(/^#/, '');
+          const ch = guild.channels.cache.get(raw) || guild.channels.cache.find((c) => c.name === raw);
+          if (!ch || !ch.isTextBased()) return json(res, 400, { error: 'قناة غير موجودة أو لا تدعم الرسائل' });
+          const text = String(body.message || '').slice(0, 1900);
+          if (!text.trim()) return json(res, 400, { error: 'الرسالة فاضية' });
+          await ch.send({ content: text });
+          return json(res, 200, { ok: true, channel: ch.id });
         }
         if (kind === 'aliases') {
           const store = (G.aliases ??= {});
