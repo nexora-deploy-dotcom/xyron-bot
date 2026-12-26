@@ -866,7 +866,8 @@ function createServer(client) {
         const idCard = require('./idCard');
         const sample = { msgLevel: 45, messages: 10811, msgInto: 120, msgNeeded: 250, msgPercent: 52, msgRank: 34, voiceLevel: 0, voiceMinutes: 1, voiceIntoMin: 1, voiceNeededMin: 60, voicePercent: 18, voiceRank: null };
         try {
-          const png = await idCard.makeIdCard({ displayName: 'اجازة شهر', username: 'xyron0072', serverName: g2.name, theme: (G2.design || {}).cardTheme || 'faryal', data: sample, layout: (G2.design || {}).cardLayout || {}, backgroundBuffer: null });
+          const me = session.data.user || {};
+          const png = await idCard.makeIdCard({ displayName: me.global_name || me.username || 'عضو', username: me.username || 'member', serverName: g2.name, theme: (G2.design || {}).cardTheme || 'faryal', data: sample, layout: (G2.design || {}).cardLayout || {}, backgroundBuffer: null });
           res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
           return res.end(png);
         } catch (e) { return json(res, 500, { error: e.message }); }
