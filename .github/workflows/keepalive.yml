@@ -1,0 +1,17 @@
+name: keepalive
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ping bot
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/h.json -w '%{http_code}' --max-time 60 https://xyron-bot.onrender.com/health || true)
+            echo "attempt $i -> $code"; cat /tmp/h.json 2>/dev/null | head -c 300; echo
+            [ "$code" = "200" ] && break
+            sleep 20
+          done
