@@ -86,7 +86,7 @@ function sessionCookie(req, value, maxAge = SESSION_TTL / 1000) {
 }
 function stateCookie(req, value) {
   const secure = publicUrl(req).startsWith('https://') || process.env.NODE_ENV === 'production';
-  return `oauth_state=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=${cookieSameSite()}; Max-Age=600${secure ? '; Secure' : ''}`;
+  return `oauth_state=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=900${secure ? '; Secure' : ''}`;
 }
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
@@ -701,7 +701,10 @@ function createServer(client) {
         const state = url.searchParams.get('state') || '';
         const saved = parseCookies(req).oauth_state || '';
         const [savedState, savedSig] = saved.split('.');
-        if (!code || !state || state !== savedState || savedSig !== sign(state)) return send(res, 400, layout('خطأ', '<div class="card"><h1>طلب تسجيل دخول غير صالح</h1><a class="btn" href="/login">حاول مرة ثانية</a></div>'));
+        if (!code || !state || state !== savedState || savedSig !== sign(state)) {
+          logger.warn('oauth', `state check failed: hasCode=${!!code} hasState=${!!state} hasCookie=${!!saved} match=${state === savedState}`);
+          return send(res, 400, layout('خطأ', '<div class="card"><h1>طلب تسجيل دخول غير صالح</h1><a class="btn" href="/login">حاول مرة ثانية</a></div>'));
+        }
         const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
