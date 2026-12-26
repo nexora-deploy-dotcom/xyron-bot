@@ -182,6 +182,15 @@ const BARE_WORDS = {
 };
 
 function installBareWords() {
+  // أي أمر اسمه عربي يشتغل بدون برفكس (بشرط رسالة قصيرة) — بدون أسماء إنجليزية عامة
+  for (const def of slash.values()) {
+    if (!/[\u0600-\u06FF]/.test(def.name)) continue;
+    const word = def.name;
+    if (!barePrefix.has(word)) barePrefix.set(word, def);
+    def.bareWords = [...new Set([...(def.bareWords || []), word])];
+    def.bareMaxLength = def.bareMaxLength || 60;
+    def.bareMaxWords = def.bareMaxWords || 6;
+  }
   for (const [word, cfg] of Object.entries(BARE_WORDS)) {
     let def = slash.get(cfg.cmd);
     if (!def) def = [...slash.values()].find((d) => d.name === cfg.cmd);
