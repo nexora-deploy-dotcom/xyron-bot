@@ -58,7 +58,8 @@ function flush() {
 }
 function save() {
   if (timer) return;
-  timer = setTimeout(() => { timer = null; flush(); }, 800);
+  localDirty = true;
+  timer = setTimeout(() => { timer = null; flush(); if (pgstore.enabled()) pgstore.saveState(JSON.stringify(data)); }, 800);
   if (timer.unref) timer.unref();
 }
 // معاملة متزامنة: تمنع تداخل تعديلات البنك/الرهانات داخل نفس العملية.
@@ -72,12 +73,24 @@ function all() { return data; }
 function replaceGuild(id, value) { data[id] = value; save(); }
 
 load();
+const pgstore = require('./pgstore');
+let localDirty = false;
+if (pgstore.enabled()) {
+  pgstore.init().then((remote) => {
+    if (remote && typeof remote === 'object' && !localDirty && Object.keys(remote).length) {
+      data = remote;
+      logger.info('db', 'تم تحميل الحالة من Neon');
+    }
+    if (localDirty) pgstore.saveState(JSON.stringify(data));
+  }).catch((e) => logger.warn('db', 'Neon غير متاح، استمرار على JSON: ' + e.message));
+}
 let shuttingDown = false;
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
     if (shuttingDown) return;
     shuttingDown = true;
     flush();
+    if (pgstore.enabled()) { pgstore.saveState(JSON.stringify(data)).finally(() => process.exit(0)); return; }
     process.exit(0);
   });
 }
