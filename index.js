@@ -3,6 +3,7 @@ if (major < 18) {
   console.error(`❌ نسخة Node الحالية ${process.versions.node} قديمة. غيّرها إلى 18 أو أحدث من إعدادات الاستضافة (Startup / Node version).`);
   process.exit(1);
 }
+require('./src/brand').applyBrand();
 const { Client, GatewayIntentBits, Partials, Events, ActivityType } = require('discord.js');
 const config = require('./config');
 const settings = require('./src/settings');
