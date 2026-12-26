@@ -1,0 +1,20 @@
+{
+  "name": "xyron-bot",
+  "version": "2.0.0",
+  "description": "Xyron Bot - Discord management bot with web dashboard",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check.js",
+    "build:web": "npm --prefix apps/web install --no-audit --no-fund && npm --prefix apps/web run build",
+    "dev:web": "npm --prefix apps/web run dev"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "discord.js": "14.21.0"
+  }
+}

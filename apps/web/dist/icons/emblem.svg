@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Xyron Bot">
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#8E2B2B" stroke="#1F1A17" stroke-width="2.4"/>
+  <rect x="7" y="7" width="50" height="50" rx="11" fill="none" stroke="#FFFDF7" stroke-opacity="0.35" stroke-width="1.3"/>
+  <g stroke="#FFFDF7" stroke-width="2.2" stroke-linecap="round">
+    <line x1="19.5" y1="13.6" x2="19.5" y2="18.4"/>
+    <line x1="44.5" y1="13.6" x2="44.5" y2="18.4"/>
+  </g>
+  <circle cx="19.5" cy="11" r="2.45" fill="#E9C46A" stroke="#FFFDF7" stroke-width="0.9"/>
+  <circle cx="44.5" cy="11" r="2.45" fill="#E9C46A" stroke="#FFFDF7" stroke-width="0.9"/>
+  <g fill="none" stroke="#FFFDF7" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="21.5,21.5 33,33 21.5,44.5"/>
+    <polyline points="42.5,21.5 31,33 42.5,44.5"/>
+  </g>
+  <path d="M32 29.9 L35.1 33 L32 36.1 L28.9 33 Z" fill="#E9C46A" stroke="#1F1A17" stroke-width="0.7"/>
+</svg>
