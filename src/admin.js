@@ -57,6 +57,7 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
   const gOn = !!(goodbye && goodbye.enabled !== false);
   const NAV = [
     ['overview', '🏠 نظرة عامة'],
+    ['systems', '🗂️ الأنظمة'],
     ['commands', '🧩 الأوامر'],
     ['welcome', '👋 الترحيب'],
     ['goodbye', '🚪 الوداع'],
@@ -133,6 +134,18 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
           <span class="pill on">الخط الفاصل: جاهز</span>
         </div>
         <p class="sub" style="margin:14px 0 0">ID السيرفر: <span class="idchip">${esc(guild.id)}</span> <button class="btn sm" data-copy="guildId">نسخ</button></p>
+      </div>
+    </section>
+
+    <section id="tab-systems" class="hide">
+      <div class="card">
+        <h2 style="margin-top:0">خريطة الأنظمة</h2>
+        <p class="sub" style="margin:0 0 14px">كل نظام: عدد أوامره وحالة صفحته في الداشبورد. اللي مكتوب «جاهزة» بيتحكم فيه من هنا، واللي «قيد التنفيذ» أوامره شغالة في الشات بس لسه من غير شاشة.</p>
+        <div class="stats" id="sysGrid"></div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table><thead><tr><th>النظام</th><th style="width:110px">الأوامر</th><th style="width:150px">صفحة الداشبورد</th><th style="width:120px">الأوامر</th></tr></thead>
+        <tbody id="sysRows"></tbody></table>
       </div>
     </section>
 
@@ -305,6 +318,32 @@ const USERNAME = ${JSON.stringify(user.username || 'عضو')};
 const DIVIDER = ${JSON.stringify(dividerSrc)};
 let CMDS = ${JSON.stringify(commands)};
 
+// خريطة الأنظمة
+const SYSTEMS = [
+  { key: 'الأوامر', label: 'الأوامر والاختصارات', page: 'جاهزة' },
+  { key: 'ترحيب', label: 'الترحيب والوداع', page: 'جاهزة' },
+  { key: 'إدارة', label: 'الإدارة والرتب', page: 'جاهزة' },
+  { key: 'تكت', label: 'التكت', page: 'قيد التنفيذ' },
+  { key: 'جيف أواي', label: 'الجيف أواي', page: 'قيد التنفيذ' },
+  { key: 'اقتصاد وXP', label: 'الاقتصاد والمستويات', page: 'قيد التنفيذ' },
+  { key: 'ألعاب', label: 'الألعاب', page: 'قيد التنفيذ' },
+  { key: 'عام', label: 'الأنظمة العامة (لوق/حماية/ضريبة/اقتراحات/تقديمات)', page: 'قيد التنفيذ' },
+];
+(function drawSystems(){
+  const grid = document.getElementById('sysGrid'), rows = document.getElementById('sysRows');
+  if (!grid || !rows) return;
+  const counts = {};
+  CMDS.forEach(c => { counts[c.category || 'عام'] = (counts[c.category || 'عام'] || 0) + 1; });
+  grid.innerHTML = SYSTEMS.map(s => '<div class="stat"><b>' + (counts[s.key] || 0) + '</b><span>' + s.label + '</span></div>').join('');
+  rows.innerHTML = SYSTEMS.map(s => '<tr><td><b>' + s.label + '</b></td><td>' + (counts[s.key] || 0) + '</td>' +
+    '<td><span class="pill ' + (s.page === 'جاهزة' ? 'on' : '') + '">' + s.page + '</span></td>' +
+    '<td><button class="btn sm" data-cat="' + s.key + '">اعرض</button></td></tr>').join('');
+  rows.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cat]'); if (!b) return;
+    document.querySelector('[data-tab="commands"]').click();
+    const c = document.getElementById('cat'); c.value = b.dataset.cat; draw();
+  });
+})();
 // تنقل
 document.querySelectorAll('[data-tab]').forEach(a => a.addEventListener('click', () => {
   document.querySelectorAll('[data-tab]').forEach(x => x.classList.remove('on')); a.classList.add('on');
