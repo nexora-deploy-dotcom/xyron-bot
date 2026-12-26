@@ -365,8 +365,8 @@ document.getElementById('pickNone').addEventListener('click', () => { bchs.forEa
 const bmsg = document.getElementById('bmsg');
 bmsg.addEventListener('input', () => {
   const raw = bmsg.value || '';
-  const hasLine = raw.split('\n').some(l => l.trim() === 'خط') || raw.includes('{خط}');
-  document.getElementById('bprev').textContent = raw.split('{خط}').join('').split('\n').filter(l => l.trim() !== 'خط').join('\n');
+  const hasLine = raw.split('\\n').some(l => l.trim() === 'خط') || raw.includes('{خط}');
+  document.getElementById('bprev').textContent = raw.split('{خط}').join('').split('\\n').filter(l => l.trim() !== 'خط').join('\\n');
   document.getElementById('bdiv').style.display = hasLine ? 'block' : 'none';
 });
 document.getElementById('bSend').addEventListener('click', async () => {
