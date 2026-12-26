@@ -55,9 +55,39 @@ function sign(value) {
   const secret = process.env.SESSION_SECRET || 'dev-only-change-me';
   return crypto.createHmac('sha256', secret).update(value).digest('base64url');
 }
+const pgstore = require('./pgstore');
+function persistSession(id, data) {
+  if (!pgstore.enabled()) return;
+  const pool = pgstore.getPool();
+  if (!pool) return;
+  pool.query('INSERT INTO bot_sessions (id, data, expires_at) VALUES ($1, $2::jsonb, to_timestamp($3 / 1000.0)) ON CONFLICT (id) DO UPDATE SET data = $2::jsonb, expires_at = to_timestamp($3 / 1000.0)', [id, JSON.stringify(data), data.expiresAt])
+    .catch((e) => logger.warn('session-db', e.message));
+}
+function dropSession(id) {
+  sessions.delete(id);
+  if (!pgstore.enabled()) return;
+  const pool = pgstore.getPool();
+  if (!pool) return;
+  pool.query('DELETE FROM bot_sessions WHERE id = $1', [id]).catch((e) => logger.warn('session-db', e.message));
+}
+async function hydrateSession(id) {
+  if (!pgstore.enabled()) return null;
+  const pool = pgstore.getPool();
+  if (!pool) return null;
+  try {
+    const r = await pool.query('SELECT data FROM bot_sessions WHERE id = $1 AND expires_at > now()', [id]);
+    if (!r.rows[0]) return null;
+    const data = r.rows[0].data;
+    if (!data || typeof data !== 'object' || !data.expiresAt || data.expiresAt < Date.now()) return null;
+    sessions.set(id, data);
+    return data;
+  } catch (e) { logger.warn('session-db', e.message); return null; }
+}
 function makeSession(data = {}) {
   const id = crypto.randomBytes(32).toString('base64url');
-  sessions.set(id, { ...data, expiresAt: Date.now() + SESSION_TTL });
+  const rec = { ...data, expiresAt: Date.now() + SESSION_TTL };
+  sessions.set(id, rec);
+  persistSession(id, rec);
   return `${id}.${sign(id)}`;
 }
 function readSession(req) {
@@ -676,6 +706,11 @@ function createServer(client) {
       const arr = (hits.get(ip) || []).filter((t) => now - t < 60000);
       arr.push(now); hits.set(ip, arr);
       if (arr.length > 180) return json(res, 429, { error: 'طلبات كثيرة، انتظر دقيقة.' });
+      const sidRaw = parseCookies(req).sid;
+      if (sidRaw) {
+        const sidId = String(sidRaw).split('.')[0];
+        if (sidId && !sessions.has(sidId) && pgstore.enabled()) await hydrateSession(sidId);
+      }
       if (req.method === 'OPTIONS') { res.writeHead(204, { ...corsHeaders(req), 'Access-Control-Max-Age': '600' }); return res.end(); }
 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/servers' || url.pathname.startsWith('/g/') || url.pathname.startsWith('/assets/'))) { if (serveWeb(res, url.pathname)) return; if (url.pathname === '/') return send(res, 200, landing(req, readSession(req))); }
@@ -729,7 +764,7 @@ function createServer(client) {
       }
       if (req.method === 'GET' && (url.pathname === '/logout' || url.pathname === '/api/auth/logout')) {
         const s = readSession(req);
-        if (s) sessions.delete(s.id);
+        if (s) dropSession(s.id);
         res.writeHead(302, { Location: '/', 'Set-Cookie': sessionCookie(req, '', 0) });
         return res.end();
       }

@@ -19,6 +19,7 @@ async function init() {
   const p = getPool();
   if (!p) return null;
   await p.query('CREATE TABLE IF NOT EXISTS bot_state (id int PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+  await p.query('CREATE TABLE IF NOT EXISTS bot_sessions (id text PRIMARY KEY, data jsonb NOT NULL, expires_at timestamptz NOT NULL)');
   try {
     const fs = require('fs'); const path = require('path');
     const dir = path.join(__dirname, '..', 'db', 'migrations');
