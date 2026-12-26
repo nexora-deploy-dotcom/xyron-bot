@@ -6,7 +6,7 @@ module.exports = {
   helpPrefix: '-',
   botName: process.env.BOT_NAME || 'Xyron Bot', // يمكن تغييره من متغير البيئة BOT_NAME أو من هنا
   status: '-help',
-  embedColor: 0x8b0000,
+  embedColor: 0x8E2B2B,
   mutedRoleName: 'Muted',
   serverTagText: '',
   protectionWhitelist: [],

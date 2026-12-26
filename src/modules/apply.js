@@ -67,7 +67,7 @@ async function onComponent(i) {
     if (ap.settings.dm !== false && mem) {
       await mem.send({ embeds: [emb(accept ? `🎉 تم **قبول** طلبك في **${form?.name || 'التقديم'}** — ${i.guild.name}` : `😔 تم **رفض** طلبك في **${form?.name || 'التقديم'}** — ${i.guild.name}`)] }).catch(() => { note += '\n⚠️ خاصه مقفل.'; });
     }
-    const e = EmbedBuilder.from(i.message.embeds[0]).setColor(accept ? 0x2ecc71 : 0xe74c3c).setFooter({ text: `${accept ? 'تم القبول' : 'تم الرفض'} بواسطة ${i.user.username}` });
+    const e = EmbedBuilder.from(i.message.embeds[0]).setColor(accept ? 0x0E6B5C : 0x8E2B2B).setFooter({ text: `${accept ? 'تم القبول' : 'تم الرفض'} بواسطة ${i.user.username}` });
     await i.update({ embeds: [e], components: [] });
     if (note) i.followUp({ content: note, flags: MessageFlags.Ephemeral }).catch(logger.catch('apply'));
   }

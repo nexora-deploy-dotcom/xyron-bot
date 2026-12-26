@@ -16,7 +16,7 @@ function guard(ctx, t, kind) {
 async function getMutedRole(guild) {
   let r = guild.roles.cache.find((x) => x.name === config.mutedRoleName);
   if (r) return r;
-  r = await guild.roles.create({ name: config.mutedRoleName, color: 0x555555, permissions: [], reason: 'Muted role' });
+  r = await guild.roles.create({ name: config.mutedRoleName, color: 0x4B5C66, permissions: [], reason: 'Muted role' });
   for (const ch of guild.channels.cache.values()) {
     if (!ch.permissionOverwrites) continue;
     await ch.permissionOverwrites.edit(r, { SendMessages: false, AddReactions: false, Speak: false, SendMessagesInThreads: false, CreatePublicThreads: false }).catch(logger.catch('moderation'));
@@ -73,7 +73,7 @@ async function getJailRole(guild) {
   const j = J(G);
   let role = (j.roleId && guild.roles.cache.get(j.roleId)) || guild.roles.cache.find((r) => ['مسجون', 'Jailed', 'Jail'].includes(r.name));
   if (!role) {
-    role = await guild.roles.create({ name: 'مسجون', color: 0x2c2f33, permissions: [], reason: 'Jail role' });
+    role = await guild.roles.create({ name: 'مسجون', color: 0x16232B, permissions: [], reason: 'Jail role' });
   }
   j.roleId = role.id;
   db.save();

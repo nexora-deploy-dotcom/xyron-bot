@@ -1,3 +1,4 @@
+const BRAND_ICON = 'https://xyron-bot.pages.dev/icons/apple-touch-icon.png';
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, InteractionContextType, EmbedBuilder } = require('discord.js');
 const config = require('./settings');
 const { extractId } = require('./util');
@@ -33,8 +34,8 @@ class Ctx {
       .catch((e) => { logger.warn('ctx-reply', e.message); return this.channel.send(p).catch(logger.catch('ctx-send')); });
   }
 
-  ok(t) { return this.reply({ embeds: [new EmbedBuilder().setColor(0x2ecc71).setDescription('✅ ' + t)], ephemeral: true }); }
-  err(t) { return this.reply({ embeds: [new EmbedBuilder().setColor(0xe74c3c).setDescription('❌ ' + t)], ephemeral: true }); }
+  ok(t) { return this.reply({ embeds: [new EmbedBuilder().setColor(0x0E6B5C).setDescription('✅ ' + t).setFooter({ text: 'Xyron Bot', iconURL: BRAND_ICON })], ephemeral: true }); }
+  err(t) { return this.reply({ embeds: [new EmbedBuilder().setColor(0x8E2B2B).setDescription('❌ ' + t).setFooter({ text: 'Xyron Bot', iconURL: BRAND_ICON })], ephemeral: true }); }
 
   async getMember(name) {
     const u = this.args[name];
