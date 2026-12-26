@@ -1,0 +1,7 @@
+/dashboard        https://xyron-bot-2ol8.onrender.com/dashboard        302
+/dashboard/*      https://xyron-bot-2ol8.onrender.com/dashboard/:splat 302
+/app/*            https://xyron-bot-2ol8.onrender.com/app/:splat       302
+/login            https://xyron-bot-2ol8.onrender.com/login            302
+/auth/*           https://xyron-bot-2ol8.onrender.com/auth/:splat      302
+/api/*            https://xyron-bot-2ol8.onrender.com/api/:splat       302
+/uploads/*        https://xyron-bot-2ol8.onrender.com/uploads/:splat   302

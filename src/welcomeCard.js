@@ -129,4 +129,59 @@ function makeLevelCard({username,server,level=1,xp=0,intoLevel=0,needed=100,perc
   return encodePng(W,H,px);
 }
 
-module.exports = { makeWelcomeCard, makeLevelCard, asciiText, hexToRgb };
+// ===== كارت الترحيب بصورة مرفوعة من اللوحة (canvas) =====
+let _canvasLib = null;
+function loadCanvasLib() {
+  if (_canvasLib) return _canvasLib;
+  _canvasLib = require('@napi-rs/canvas');
+  const path = require('path');
+  const dir = path.join(__dirname, '..', 'assets', 'fonts');
+  try { _canvasLib.GlobalFonts.registerFromPath(path.join(dir, 'Cairo.ttf'), 'XyronCairo'); } catch {}
+  try { _canvasLib.GlobalFonts.registerFromPath(path.join(dir, 'NotoKufiArabic-Bold.ttf'), 'XyronKufi'); } catch {}
+  return _canvasLib;
+}
+
+async function makeWelcomeCardImage({ username, server, count, imageBuffer, layout } = {}) {
+  const { createCanvas, loadImage } = loadCanvasLib();
+  const L = layout || {};
+  const W = 900, H = 360;
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+  const scale = Math.max(0.2, Math.min(3, +L.scale || 1));
+  const ox = Math.round(+L.x || 0), oy = Math.round(+L.y || 0);
+  let drew = false;
+  if (imageBuffer) {
+    try {
+      const img = await loadImage(imageBuffer);
+      const base = Math.max(W / img.width, H / img.height);
+      const dw = img.width * base * scale, dh = img.height * base * scale;
+      ctx.drawImage(img, (W - dw) / 2 + ox, (H - dh) / 2 + oy, dw, dh);
+      drew = true;
+    } catch { drew = false; }
+  }
+  if (!drew) {
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#1c1236'); g.addColorStop(1, '#3b2a6b');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  // طبقة تعتيم عشان النص يبان
+  const sh = ctx.createLinearGradient(0, 0, W, 0);
+  sh.addColorStop(0, 'rgba(0,0,0,0.72)'); sh.addColorStop(0.65, 'rgba(0,0,0,0.35)'); sh.addColorStop(1, 'rgba(0,0,0,0.15)');
+  ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+  // إطار
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 3; ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+  ctx.textAlign = 'right'; ctx.direction = 'rtl'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#ffffff'; ctx.font = '52px XyronCairo, XyronKufi, sans-serif';
+  let name = String(username || 'عضو').slice(0, 28);
+  ctx.fillText(name, W - 48, 150);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '30px XyronCairo, sans-serif';
+  ctx.fillText(`أهلاً بك في ${String(server || '').slice(0, 32)}`, W - 48, 205);
+  ctx.fillStyle = '#ffd479'; ctx.font = '28px XyronCairo, sans-serif';
+  ctx.fillText(`أنت العضو رقم ${count ?? ''}`, W - 48, 258);
+  ctx.textAlign = 'left'; ctx.direction = 'ltr'; ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.font = '24px XyronCairo, sans-serif';
+  ctx.fillText('XYRON BOT', 40, H - 32);
+  return canvas.toBuffer('image/png');
+}
+
+module.exports = { makeWelcomeCard, makeWelcomeCardImage, makeLevelCard, asciiText, hexToRgb };
+

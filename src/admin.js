@@ -69,7 +69,7 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
   const chOptions = (sel) => channels.map((c) => `<option value="${esc(c.id)}" title="ID: ${esc(c.id)}" ${String(sel) === String(c.id) ? 'selected' : ''}>#${esc(c.name)}</option>`).join('');
   const dividerSrc = design.dividerUrl || '/assets/divider.png';
 
-  const msgPage = (key, title, on, desc, placeholder) => `
+  const msgPage = (key, title, on, desc, placeholder, extra = '') => `
     <section id="tab-${key}" class="hide">
       <div class="card">
         <div class="row" style="justify-content:space-between">
@@ -89,6 +89,7 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
         <p class="sub" style="margin:8px 0 0">متغيرات: <span class="idchip">{user}</span> <span class="idchip">{server}</span> <span class="idchip">{count}</span> — وكلمة <b>خط</b> في سطر لوحدها بتحط صورة الفاصل.</p>
         <div class="row" style="margin-top:14px"><button class="btn go" data-save="${key}">حفظ وتطبيق فوراً</button><span class="sub" style="margin:0" id="${key}Out"></span></div>
       </div>
+      ${extra}
       <div class="card">
         <h2 style="margin-top:0">معاينة حية</h2>
         <div class="dpreview">
@@ -156,7 +157,23 @@ function page({ session, guild, design, commands, welcome = null, goodbye = null
       </div>
     </section>
 
-    ${msgPage('welcome', 'رسالة الترحيب', wOn, 'تتبعت في القناة المختارة أول ما عضو جديد يدخل السيرفر.', 'أهلاً بك {user} في {server}، أنت العضو رقم {count}\nخط\nنورت السيرفر ✨')}
+    ${msgPage('welcome', 'رسالة الترحيب', wOn, 'تتبعت في القناة المختارة أول ما عضو جديد يدخل السيرفر.', 'أهلاً بك {user} في {server}، أنت العضو رقم {count}\nخط\nنورت السيرفر ✨', `
+    <div class="card">
+      <h2 style="margin-top:0">صورة كارت الترحيب</h2>
+      <p class="sub" style="margin:0 0 12px">ارفع صورة من جهازك، وظبّط مكانها ومقاسها، وهي اللي هتظهر في كارت الترحيب اللي البوت بيبعته.</p>
+      <div class="row"><input type="file" id="wImgFile" accept="image/png,image/jpeg,image/webp">
+        <button class="btn sm" id="wImgClear">إزالة الصورة</button>
+        <span class="sub" style="margin:0" id="wImgOut"></span></div>
+      <div class="row" style="margin-top:12px;gap:16px">
+        <label>أفقي <input type="range" id="wImgX" min="-400" max="400" value="${esc(((welcome || {}).imageLayout || {}).x || 0)}" style="width:150px"></label>
+        <label>رأسي <input type="range" id="wImgY" min="-200" max="200" value="${esc(((welcome || {}).imageLayout || {}).y || 0)}" style="width:150px"></label>
+        <label>المقاس <input type="range" id="wImgS" min="20" max="300" value="${Math.round((((welcome || {}).imageLayout || {}).scale || 1) * 100)}" style="width:150px"></label>
+        <button class="btn go" id="wImgSave">حفظ الصورة</button>
+      </div>
+      <p class="sub" style="margin:14px 0 6px">الكارت الحقيقي كما سيظهر في ديسكورد:</p>
+      <img id="wCardPrev" src="/api/guilds/${esc(guild.id)}/welcome/card.png" style="width:100%;max-width:900px;border:2.5px solid var(--ink);border-radius:16px" alt="">
+    </div>
+`)}
     ${msgPage('goodbye', 'رسالة الوداع', gOn, 'تتبعت في القناة المختارة لما عضو يسيب السيرفر.', 'وداعاً {user} 👋\nخط')}
 
     <section id="tab-identity" class="hide">
@@ -317,6 +334,29 @@ rows.addEventListener('click', async (e) => {
 });
 q.addEventListener('input', draw); cat.addEventListener('change', draw); draw();
 
+// صورة كارت الترحيب
+const wImgFile = document.getElementById('wImgFile');
+let wImgData = null;
+function refreshWCard(){ document.getElementById('wCardPrev').src = '/api/guilds/' + GID + '/welcome/card.png?v=' + Date.now(); }
+if (wImgFile) {
+  wImgFile.addEventListener('change', () => { const f = wImgFile.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { wImgData = rd.result; }; rd.readAsDataURL(f); });
+  document.getElementById('wImgClear').addEventListener('click', async () => {
+    const out = document.getElementById('wImgOut');
+    const r = await fetch('/api/guilds/' + GID + '/welcome', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ welcome: { imageData: '' } }) });
+    const d = await r.json(); out.textContent = d.ok ? 'تم إزالة الصورة ✅' : ('فشل: ' + (d.error || '')); refreshWCard();
+  });
+  document.getElementById('wImgSave').addEventListener('click', async () => {
+    const out = document.getElementById('wImgOut');
+    const body = { welcome: { imageLayout: { x: +document.getElementById('wImgX').value, y: +document.getElementById('wImgY').value, scale: (+document.getElementById('wImgS').value) / 100 } } };
+    if (wImgData) body.welcome.imageData = wImgData;
+    out.textContent = 'جاري الحفظ…';
+    const r = await fetch('/api/guilds/' + GID + '/welcome', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    out.textContent = d.ok ? 'تم حفظ الصورة والترتيب ✅' : ('فشل: ' + (d.error || ''));
+    refreshWCard();
+  });
+  ['wImgX','wImgY','wImgS'].forEach(id => document.getElementById(id).addEventListener('change', refreshWCard));
+}
 // رسائل الترحيب/الوداع
 async function toggleMsg(kind, on, pillId) {
   const body = {}; body[kind] = { enabled: on };

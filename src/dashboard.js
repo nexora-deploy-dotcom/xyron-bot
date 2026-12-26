@@ -872,6 +872,27 @@ function createServer(client) {
           return res.end(png);
         } catch (e) { return json(res, 500, { error: e.message }); }
       }
+      const wPrev = url.pathname.match(/^\/api\/guilds\/(\d{17,20})\/welcome\/card\.png$/);
+      if (wPrev) {
+        if (!requireAuth()) return;
+        const gid = wPrev[1];
+        const ug = (session.data.guilds || []).find((g) => g.id === gid);
+        if (!ug || !canManageGuild(ug)) return json(res, 403, { error: 'لا تملك صلاحية' });
+        const g2 = client.guilds.cache.get(gid);
+        if (!g2) return json(res, 404, { error: 'السيرفر غير موجود' });
+        const G2 = db.guild(gid);
+        const w = G2.welcome || {};
+        const wc = require('./welcomeCard');
+        const me = session.data.user || {};
+        try {
+          const imgBuf = w.imageData ? Buffer.from(String(w.imageData).split(',').pop(), 'base64') : null;
+          const png = imgBuf
+            ? await wc.makeWelcomeCardImage({ username: me.global_name || me.username || 'عضو', server: g2.name, count: g2.memberCount, imageBuffer: imgBuf, layout: w.imageLayout || {} })
+            : wc.makeWelcomeCard({ username: me.username || 'member', server: g2.name, count: g2.memberCount });
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+          return res.end(png);
+        } catch (e) { return json(res, 500, { error: e.message }); }
+      }
       const guildMatch = url.pathname.match(/^\/api\/guilds\/(\d{17,20})\/(settings|commands|keywords|giveaways|analytics|features|audit|simulate|clone|backups|identity|meta|builtin|aliases|roles|roles2|welcome|goodbye|lines|send|broadcast|sync)(?:\/([^/]+))?(?:\/([^/]+))?$/);
       if (guildMatch) {
         if (!requireAuth()) return;
@@ -1070,6 +1091,22 @@ function createServer(client) {
             if (inc.enabled !== undefined) cur.enabled = !!inc.enabled;
             if (inc.channel !== undefined) cur.channel = inc.channel ? String(inc.channel).replace(/[^0-9]/g, '') || null : null;
             if (inc.message !== undefined) cur.message = String(inc.message).slice(0, 1500);
+            if (key === 'welcome' && typeof body.imageData === 'string') {
+              if (body.imageData === '') { delete cur.imageData; }
+              else {
+                const mm = String(body.imageData).match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+                if (!mm) return json(res, 400, { error: 'صورة غير مدعومة (PNG/JPG/WebP)' });
+                const buf = Buffer.from(mm[2], 'base64');
+                if (buf.length > 4 * 1024 * 1024) return json(res, 400, { error: 'الصورة كبيرة (الحد 4MB)' });
+                cur.imageData = 'data:image/' + (mm[1] === 'jpg' ? 'jpeg' : mm[1]) + ';base64,' + mm[2];
+              }
+            }
+            if (key === 'welcome' && body.imageLayout && typeof body.imageLayout === 'object') {
+              const L = {};
+              for (const k of ['x', 'y']) if (body.imageLayout[k] !== undefined) L[k] = Math.round(Math.max(-900, Math.min(900, +body.imageLayout[k] || 0)));
+              if (body.imageLayout.scale !== undefined) L.scale = Math.max(0.2, Math.min(3, +body.imageLayout.scale || 1));
+              cur.imageLayout = L;
+            }
             if (cur.channel === undefined) cur.channel = guild.systemChannelId || null;
             if (key === 'welcome' && cur.embed === undefined) cur.embed = true;
             panel.audit(G, actor, key === 'welcome' ? 'تبديل رسالة الترحيب من اللوحة' : 'تبديل رسالة الوداع من اللوحة', [{ path: `${key}.enabled`, from: null, to: cur.enabled }]);

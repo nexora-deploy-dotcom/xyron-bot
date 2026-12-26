@@ -3,7 +3,7 @@ const db = require('../db');
 const { emb, fill, cleanText, parseColor, sleep, confirm, addEmojis, addButtonToMessage } = require('../util');
 const config = require('../settings');
 const logger = require('../logger');
-const { makeWelcomeCard } = require('../welcomeCard');
+const { makeWelcomeCard, makeWelcomeCardImage } = require('../welcomeCard');
 const identity = require('../identity');
 const lines = require('../lines');
 
@@ -19,7 +19,11 @@ async function sendWelcome(member, channel, w = {}) {
   if (w.card !== false) {
     try {
       cardName = 'welcome.png';
-      files.push(new AttachmentBuilder(makeWelcomeCard({ username: member.user.username, server: member.guild.name, count: member.guild.memberCount }), { name: cardName }));
+      const imgBuf = w.imageData ? Buffer.from(String(w.imageData).split(',').pop(), 'base64') : null;
+      const png = imgBuf
+        ? await makeWelcomeCardImage({ username: member.user.displayName || member.user.username, server: member.guild.name, count: member.guild.memberCount, imageBuffer: imgBuf, layout: w.imageLayout || {} })
+        : makeWelcomeCard({ username: member.user.username, server: member.guild.name, count: member.guild.memberCount });
+      files.push(new AttachmentBuilder(png, { name: cardName }));
     } catch (e) { logger.error('welcome-card', e); }
   }
   if (w.embed !== false) {
