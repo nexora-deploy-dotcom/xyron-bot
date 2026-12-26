@@ -1,6 +1,6 @@
 // Service worker بسيط: بيخلّي الموقع قابل للتثبيت على الشاشة الرئيسية
 // وبيدّي نسخة محفوظة من الصفحة الرئيسية لو النت قطع. مفيش تخزين لطلبات /api.
-const CACHE = 'xyron-shell-v5';
+const CACHE = 'xyron-shell-v6';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
