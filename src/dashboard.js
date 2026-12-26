@@ -77,17 +77,36 @@ function parseCookies(req) {
   }
   return out;
 }
+function cookieSameSite() {
+  return process.env.COOKIE_SAMESITE || (String(process.env.ALLOWED_ORIGINS || '').trim() ? 'None' : 'Lax');
+}
 function sessionCookie(req, value, maxAge = SESSION_TTL / 1000) {
   const secure = publicUrl(req).startsWith('https://') || process.env.NODE_ENV === 'production';
-  return `sid=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge)}${secure ? '; Secure' : ''}`;
+  return `sid=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=${cookieSameSite()}; Max-Age=${Math.floor(maxAge)}${secure ? '; Secure' : ''}`;
 }
 function stateCookie(req, value) {
   const secure = publicUrl(req).startsWith('https://') || process.env.NODE_ENV === 'production';
-  return `oauth_state=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure ? '; Secure' : ''}`;
+  return `oauth_state=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=${cookieSameSite()}; Max-Age=600${secure ? '; Secure' : ''}`;
 }
 
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+function corsHeaders(req) {
+  const origin = req && req.headers && req.headers.origin;
+  if (!origin) return {};
+  const clean = String(origin).replace(/\/$/, '');
+  if (!ALLOWED_ORIGINS.includes(clean)) return {};
+  return {
+    'Access-Control-Allow-Origin': clean,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    Vary: 'Origin',
+  };
+}
 function send(res, status, body, type = 'text/html; charset=utf-8', headers = {}) {
+  const cors = corsHeaders(res.req);
   res.writeHead(status, {
+    ...cors,
     'Content-Type': type,
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -657,6 +676,7 @@ function createServer(client) {
       const arr = (hits.get(ip) || []).filter((t) => now - t < 60000);
       arr.push(now); hits.set(ip, arr);
       if (arr.length > 180) return json(res, 429, { error: 'طلبات كثيرة، انتظر دقيقة.' });
+      if (req.method === 'OPTIONS') { res.writeHead(204, { ...corsHeaders(req), 'Access-Control-Max-Age': '600' }); return res.end(); }
 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/servers' || url.pathname.startsWith('/g/') || url.pathname.startsWith('/assets/'))) { if (serveWeb(res, url.pathname)) return; if (url.pathname === '/') return send(res, 200, landing(req, readSession(req))); }
       if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, bot: client.user?.tag || null, oauthConfigured: oauthConfigured(), database: process.env.DATABASE_URL ? 'neon-configured' : 'json-fallback', webBuilt: require('fs').existsSync(require('path').join(WEB_DIST, 'index.html')) });
