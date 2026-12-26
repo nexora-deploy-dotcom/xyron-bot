@@ -801,7 +801,11 @@ function createServer(client) {
         res.writeHead(302, { Location: '/', 'Set-Cookie': sessionCookie(req, '', 0) });
         return res.end();
       }
-      if (req.method === 'GET' && url.pathname === '/dashboard') { if (serveWeb(res, '/')) return; return send(res, 200, dashboardPage()); }
+      if (req.method === 'GET' && url.pathname === '/dashboard') {
+        if (!readSession(req)) { res.writeHead(302, { Location: '/login' }); return res.end(); }
+        if (serveWeb(res, '/')) return;
+        return send(res, 200, dashboardPage());
+      }
 
       const session = readSession(req);
       const requireAuth = () => {
